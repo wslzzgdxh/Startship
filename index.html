@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0b0e10" />
+    <title>STARBASE · Starship 飞行仿真台</title>
+    <link rel="icon" href="/mark.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a href="#console" class="brand" aria-label="Starbase 仿真台"
+        ><img src="/mark.svg" alt="" /><strong>STARBASE</strong><span class="brand-line"></span
+        ><span class="brand-sub">FLIGHT LAB</span></a
+      >
+      <nav aria-label="主导航">
+        <button class="nav active" data-tab="console"><i data-icon="panel"></i>仿真控制台</button>
+        <button class="nav" data-tab="systems"><i data-icon="layers"></i>系统检视</button>
+        <button class="nav" data-tab="archive"><i data-icon="book"></i>任务档案</button>
+      </nav>
+      <div class="header-end">
+        <span class="online"><b class="dot green"></b>本地仿真</span
+        ><button class="icon-btn help-btn" aria-label="操作指南" title="操作指南" id="help">
+          <i data-icon="help"></i>
+        </button>
+      </div>
+    </header>
+    <main>
+      <section class="page-heading">
+        <div>
+          <div class="eyebrow"><b></b><span id="page-kicker">MISSION CONTROL</span></div>
+          <h1 id="page-title"><em>Starship</em> 飞行仿真台</h1>
+        </div>
+        <div class="mission-tag">
+          <span class="flight-mark"><i data-icon="flight"></i></span>
+          <div><small>FLIGHT TEST</small><strong>IFT–05</strong></div>
+          <span class="tag-sep"></span>
+          <div><small>MISSION DATE</small><strong>2024.10.13</strong></div>
+        </div>
+      </section>
+
+      <div id="console-view" class="dashboard">
+        <div class="main-column">
+          <section class="panel viewport-panel" id="viewport-panel" aria-label="三维仿真视窗">
+            <div class="panel-head">
+              <h2>
+                <span class="accent-icon"><i data-icon="view"></i></span>仿真视窗 <small>VIEWPORT</small>
+              </h2>
+              <button id="fullscreen" class="icon-btn" title="放大视窗" aria-label="放大视窗">
+                <i data-icon="expand"></i>
+              </button>
+            </div>
+            <div id="viewbox">
+              <div class="canvas-mount" id="canvas-mount"></div>
+              <div class="screen-corners"><b></b><b></b><b></b><b></b></div>
+              <div class="hud-top">
+                <div class="camera-badge">
+                  <span class="cam-cross"></span><b id="camera-code">CAM 01</b><span>/</span
+                  ><span id="camera-name">WIDE</span>
+                </div>
+                <div class="hud-clock"><span id="pause-status" hidden>已暂停</span><span id="hud-time">T−00:00:10</span></div>
+              </div>
+              <div class="hud-bottom">
+                <div class="location">
+                  <small><b></b><span id="location-kicker">LAUNCH SITE</span></small
+                  ><strong id="location-name">Starbase, Texas</strong
+                  ><span id="coords">25.996° N &nbsp; 97.154° W</span>
+                </div>
+                <div class="compass" aria-hidden="true">
+                  <span>N</span
+                  ><svg viewBox="0 0 42 42">
+                    <circle cx="21" cy="21" r="18" />
+                    <g id="needle">
+                      <path d="M21 6l5 22-5-4z" fill="#fff" />
+                      <path d="M21 6l-5 22 5-4z" fill="#a7a6a1" />
+                    </g>
+                  </svg>
+                </div>
+              </div>
+              <div class="load-status" id="load-status">正在建立三维场景…</div>
+            </div>
+            <div class="camera-bar">
+              <span class="camera-label"><i data-icon="camera"></i>机位</span>
+              <div class="camera-buttons" id="camera-buttons"></div>
+              <span class="gesture"><i data-icon="orbit"></i><span id="gesture-text">拖动旋转</span></span>
+            </div>
+            <div id="crew-stations" class="crew-bar" role="group" aria-label="概念驾驶舱观察位置" hidden>
+              <span class="crew-label">概念驾驶舱</span>
+              <button data-crew-seat="commander" aria-pressed="true">指令长席</button>
+              <button data-crew-seat="pilot" aria-pressed="false">驾驶员席</button>
+              <button data-crew-seat="exterior" aria-pressed="false">舷窗外侧</button>
+              <button id="center-look" title="视线回正（双击视窗或按 Home 键）">回正</button>
+            </div>
+          </section>
+          <section class="panel sequence-panel">
+            <div class="panel-head">
+              <h2>
+                <span class="accent-icon"><i data-icon="sequence"></i></span>任务时序
+                <small>SEQUENCE</small>
+              </h2>
+              <button id="event-list" class="text-btn">全部事件 <i data-icon="list"></i></button>
+            </div>
+            <div id="milestones" class="milestones" aria-label="主要任务节点"></div>
+            <div class="playback">
+              <button id="play" class="play-btn" type="button">
+                <span id="play-icon"><i data-icon="play"></i></span>
+                <span id="pause-icon" hidden><i data-icon="pause"></i></span>
+                <span id="play-label">开始仿真</span>
+              </button>
+              <button id="reset" title="复位任务" aria-label="复位任务" class="icon-btn reset">
+                <i data-icon="reset"></i>
+              </button>
+              <input
+                id="scrub"
+                aria-label="任务时间（秒）"
+                type="range"
+                min="-10"
+                max="3940"
+                step=".1"
+                value="-10"
+              />
+              <select id="rate" aria-label="播放速率" title="播放速率">
+                <option value="1">1×</option>
+                <option value="5">5×</option>
+                <option value="20">20×</option>
+                <option value="60">60×</option>
+                <option value="240">240×</option>
+              </select>
+            </div>
+          </section>
+          <section class="panel dynamics-panel" aria-labelledby="dynamics-title">
+            <div class="panel-head">
+              <h2 id="dynamics-title">
+                <span class="accent-icon"><i data-icon="systems"></i></span>动力学估算
+                <small>DYNAMICS</small>
+              </h2>
+              <span id="dynamics-stage" class="dynamics-stage">助推器</span>
+            </div>
+            <div class="dynamics-controls">
+              <div class="stage-switch" role="group" aria-label="动力学回放模式">
+                <button type="button" data-dynamics-mode="model" class="selected" aria-pressed="true">受力回放</button>
+                <button type="button" data-dynamics-mode="reference" aria-pressed="false">关键帧</button>
+              </div>
+              <label for="drag-scale">阻力倍率
+                <select id="drag-scale">
+                  <option value="0">0×</option>
+                  <option value="1" selected>1×</option>
+                  <option value="2">2×</option>
+                </select>
+              </label>
+            </div>
+            <dl id="dynamics-readings" class="dynamics-readings">
+              <div>
+                <dt>本级推进剂余量</dt>
+                <dd>
+                  <span id="propellant">—</span><small>%</small>
+                  <progress id="propellant-bar" max="1" value="1" aria-label="本级推进剂余量"></progress>
+                  <span class="dynamics-detail">消耗 <b id="fuel-flow">—</b> t/s</span>
+                </dd>
+              </div>
+              <div><dt id="mass-label">组合体质量</dt><dd><span id="mass">—</span><small>t</small></dd></div>
+              <div><dt id="drag-label">组合体阻力</dt><dd><span id="drag">—</span><small>kN</small></dd></div>
+              <div><dt>动压</dt><dd><span id="dynamic-pressure">—</span><small>kPa</small></dd></div>
+              <div>
+                <dt>箭体俯仰角</dt>
+                <dd>
+                  <span id="dynamics-angle">—</span><small>°</small>
+                  <span class="dynamics-detail">角速度 <b id="pitch-rate">—</b> °/s</span>
+                </dd>
+              </div>
+            </dl>
+            <p id="dynamics-note" class="dynamics-note"></p>
+          </section>
+        </div>
+        <aside class="side-column">
+          <section class="panel tank-panel" id="tank-panel" aria-labelledby="tank-title">
+            <div class="panel-head">
+              <h2 id="tank-title"><span class="accent-icon"><i data-icon="drop"></i></span>贮箱透视</h2>
+              <div class="stage-switch tank-switch" role="group" aria-label="贮箱监测对象">
+                <button type="button" data-tank-stage="booster" class="selected" aria-pressed="true">助推器</button>
+                <button type="button" data-tank-stage="ship" aria-pressed="false">星舰</button>
+              </div>
+            </div>
+            <figure class="tank-figure">
+              <div class="tank-screen">
+                <div id="tank-mount"></div>
+                <p id="tank-status" role="status">正在加载贮箱视图…</p>
+              </div>
+              <figcaption class="tank-caption">
+                <div class="tank-reading">
+                  <span>推进剂余量<small>估算</small></span>
+                  <strong><span id="tank-fraction">—</span><small>%</small></strong>
+                </div>
+                <div class="tank-legend" role="group" aria-label="放大液面">
+                  <button type="button" data-tank-detail="methane" aria-pressed="true" title="放大液态甲烷液面"><i class="methane-key" aria-hidden="true"></i>液态甲烷 <b>CH₄</b></button>
+                  <button type="button" data-tank-detail="oxygen" aria-pressed="false" title="放大液氧液面"><i class="oxygen-key" aria-hidden="true"></i>液氧 <b>LOX</b></button>
+                </div>
+              </figcaption>
+            </figure>
+            <dl class="tank-loads" aria-label="当前放大贮箱的液体运动估算">
+              <div title="当前贮箱中心的有效重力。箭头使用放大图的坐标，箭首朝上。">
+                <dt>有效重力</dt>
+                <dd><svg class="tank-vector" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7"/><path id="tank-vector" d="M8 3.5v9m-3-3 3 3 3-3"/></svg><span id="tank-g">—</span><small>g</small></dd>
+              </div>
+              <div title="平均液面相对贮箱横截面的角度，逆时针为正。">
+                <dt>液面相对倾角</dt>
+                <dd><span id="tank-angle">—</span><small>°</small></dd>
+              </div>
+              <div title="根据液面转动和波形变化估算的代表性运动速率。">
+                <dt>液面晃动速率</dt>
+                <dd><span id="tank-motion">—</span><small>m/s</small></dd>
+              </div>
+            </dl>
+          </section>
+          <section class="panel telemetry">
+            <div class="panel-head">
+              <h2>
+                <span class="accent-icon"><i data-icon="pulse"></i></span>飞行遥测
+                <small>TELEMETRY</small>
+              </h2>
+              <span class="small-tag" id="tele-source" title="高度与速度的来源">初始状态</span>
+            </div>
+            <div class="tele-target">
+              <span>监测对象</span>
+              <div class="stage-switch">
+                <button data-stage="booster" class="selected">助推器</button
+                ><button data-stage="ship">星舰</button>
+              </div>
+            </div>
+            <div class="readings">
+              <div>
+                <label><i data-icon="alt"></i>飞行高度</label>
+                <p><strong id="alt">0.0</strong><small>km</small></p>
+              </div>
+              <div>
+                <label><i data-icon="speed"></i>飞行速度</label>
+                <p><strong id="speed">0</strong><small>km/h</small></p>
+              </div>
+              <div>
+                <label title="以箭体竖直向上为 0°，绕场景 Z 轴逆时针为正"><i data-icon="angle"></i><span id="angle-label">俯仰角 · 估算</span></label>
+                <p><strong id="angle">0.0</strong><small>°</small></p>
+              </div>
+              <div>
+                <label><i data-icon="clock"></i>任务时间</label>
+                <p><strong class="time-value" id="elapsed">−00:10</strong></p>
+              </div>
+            </div>
+            <div
+              id="trend"
+              class="trend"
+              title="高度与速度转录按各自峰值归一化，缺测处断线。竖线表示当前时刻。"
+            ></div>
+          </section>
+          <section class="panel engines">
+            <div class="panel-head">
+              <h2>
+                <span class="accent-icon"><i data-icon="engine"></i></span>发动机阵列
+                <small>PROPULSION</small>
+              </h2>
+            </div>
+            <div class="engine-body">
+              <div id="engine-map"></div>
+              <div class="engine-info">
+                <small id="engine-stage">SUPER HEAVY</small><strong id="engine-name">Raptor 2</strong>
+                <p><em id="engine-count">00</em><span> / </span><span id="engine-total">33</span></p>
+                <span class="engine-legend"
+                  ><b class="dot" id="engine-dot"></b><span id="engine-status">待点火</span></span
+                >
+              </div>
+            </div>
+          </section>
+          <section class="panel ground">
+            <div class="panel-head">
+              <h2>
+                <span class="accent-icon"><i data-icon="systems"></i></span>系统状态
+                <small>SYSTEMS</small>
+              </h2>
+            </div>
+            <div class="status-rows">
+              <div><span>发射台喷水</span><b id="water-stat"></b></div>
+              <div><span>一二级连接</span><b id="stack-stat"></b></div>
+              <div><span>塔架回收臂</span><b id="catch-stat"></b></div>
+            </div>
+          </section>
+        </aside>
+      </div>
+      <section class="subpage" id="systems-view" hidden></section>
+      <section class="subpage" id="archive-view" hidden></section>
+      <footer>
+        <span><b class="footer-square"></b>STARBASE <b>/</b> FLIGHT SIMULATOR</span
+        ><span>THREE.JS <b>·</b> 任务回放</span>
+      </footer>
+    </main>
+    <dialog id="dialog">
+      <div class="dialog-head">
+        <h2 id="dialog-title"></h2>
+        <button id="close" aria-label="关闭" class="icon-btn"><i data-icon="close"></i></button>
+      </div>
+      <div id="dialog-body"></div>
+    </dialog>
+    <script type="module" src="/src/app.js"></script>
+  </body>
+</html>
