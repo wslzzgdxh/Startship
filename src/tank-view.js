@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createVolumeSolver } from './tank-volume.js';
-import { layouts, radius, cap, workingFill } from './tank-layout.js';
+import { addBoosterInterior } from './booster-interior.js';
+import { RING_RELEASE } from './mission.js';
+import { layouts, radius, cap, workingFill, tankProfile } from './tank-layout.js';
 
 const TAU = Math.PI * 2;
 const cyan = 0x38cbf0;
@@ -11,25 +13,25 @@ const amber = 0xffa958;
 // along its own tangent and is trimmed to the curved vessel. The vessel skin
 // is trimmed by exactly the same interface, including at vertical or inverted
 // orientations. The physical boundary stays closed without dividing by n.y.
-function createTankVolume(radius, height, cap, color) {
+function createTankVolume(radius, height, cap, color, booster, inwardFloor) {
   const tank = new THREE.Group();
   const stem = height / 2 - cap;
-  const solve = createVolumeSolver(radius, height, cap);
-  const profile = [];
-  for (const sign of [-1, 1]) {
-    for (let j = 0; j <= 20; j++) {
-      const angle = Math.PI / 2 * (sign < 0 ? 1 - j / 20 : j / 20);
-      profile.push([radius * Math.cos(angle), sign * (stem + cap * Math.sin(angle))]);
-    }
-  }
-  const skin = revolved(profile, 80);
+  const solve = createVolumeSolver(radius, height, cap, { inwardFloor });
+  const skin = revolved(tankProfile(radius, height, cap, inwardFloor), 80);
   const patch = new THREE.PlaneGeometry(2, 2, 64, 1);
   skin.setAttribute('freeFace', new THREE.Float32BufferAttribute(new Float32Array(skin.attributes.position.count), 1));
   patch.setAttribute('freeFace', new THREE.Float32BufferAttribute(new Float32Array(patch.attributes.position.count).fill(1), 1));
-  const geometry = mergeGeometries([skin, patch]);
-  skin.dispose();
-  patch.dispose();
+  // A flat cut face closes the liquid volume where the overview removes its near half.
+  const surfaces = [skin, patch];
+  if (booster) {
+    const section = new THREE.PlaneGeometry(2 * radius, height);
+    section.setAttribute('freeFace', new THREE.Float32BufferAttribute(new Float32Array(4).fill(2), 1));
+    surfaces.push(section);
+  }
+  const geometry = mergeGeometries(surfaces);
+  surfaces.forEach((surface) => surface.dispose());
   const uniforms = {
+    cutaway: { value: false }, inwardFloor: { value: inwardFloor },
     radius: { value: radius }, cap: { value: cap }, stem: { value: stem },
     level: { value: 0 }, halfSpan: { value: radius }, up: { value: new THREE.Vector2(0, 1) },
     modes: { value: new THREE.Vector2() }, dye: { value: new THREE.Color(color) },
@@ -54,7 +56,7 @@ function createTankVolume(radius, height, cap, color) {
         vFace = freeFace;
         skinNormal = normal;
         point = position;
-        if (freeFace > .5) {
+        if (freeFace > .5 && freeFace < 1.5) {
           float s = position.x * halfSpan;
           point.xy = tangent()*s + up*(level + displacement(s));
           point.z = -position.y*radius;
@@ -63,6 +65,7 @@ function createTankVolume(radius, height, cap, color) {
       }`,
     fragmentShader: `
       uniform vec3 dye;
+      uniform bool inwardFloor, cutaway;
       uniform mat4 modelMatrix;
       varying float vFace;
       varying vec3 point, skinNormal;
@@ -70,10 +73,17 @@ function createTankVolume(radius, height, cap, color) {
       void main() {
         float s = dot(tangent(), point.xy);
         float elevation = dot(up, point.xy) - level - displacement(s);
-        float dome = max(0., abs(point.y)-stem)/cap;
+        bool section = vFace > 1.5;
+        if ((section && !cutaway) || (!section && cutaway && point.z > 0.)) discard;
+        float dome = max(0., (inwardFloor ? point.y : abs(point.y))-stem)/cap;
         float wall = dot(point.xz,point.xz)/(radius*radius) + dome*dome;
-        bool free = vFace > .5;
-        if ((free && wall > 1.) || (!free && elevation > 0.)) discard;
+        bool free = vFace > .5 && !section;
+        if (section || free) {
+          float r2 = dot(point.xz, point.xz) / (radius * radius);
+          float bottom = -stem - cap + cap * sqrt(max(0., 1.-r2));
+          if (wall > 1. || (inwardFloor && point.y < bottom)) discard;
+        }
+        if (!free && elevation > 0.) discard;
         vec3 localNormal = normalize(skinNormal);
         if (free) {
           float k = pi*s/halfSpan;
@@ -114,7 +124,7 @@ function createTankVolume(radius, height, cap, color) {
     liquidMesh.visible = fraction > 0;
     return result.anchor;
   }
-  return { tank, liquidMesh, update };
+  return { tank, liquidMesh, update, cutaway: uniforms.cutaway };
 }
 
 function revolved(profile, n = 48) {
@@ -122,6 +132,37 @@ function revolved(profile, n = 48) {
     profile.map(([r, y]) => new THREE.Vector2(r, y)),
     n,
   );
+}
+
+function addShipHeaderTanks(body) {
+  function reservoir(y, profile, color) {
+    const shell = new THREE.Mesh(
+      revolved(profile),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.32, depthWrite: false }),
+    );
+    shell.position.y = y;
+    shell.renderOrder = 2;
+    body.add(shell);
+
+    const fillProfile = profile.filter(([, height]) => height <= 0);
+    fillProfile.push([0, 0]);
+    const fill = new THREE.Mesh(revolved(fillProfile), new THREE.MeshStandardMaterial({ color }));
+    fill.position.y = y;
+    body.add(fill);
+  }
+
+  function transferLine(points, color) {
+    const curve = new THREE.CatmullRomCurve3(points.map(([x, y]) => new THREE.Vector3(x, y, 0.6)));
+    body.add(new THREE.Mesh(
+      new THREE.TubeGeometry(curve, 40, 0.14, 8),
+      new THREE.MeshBasicMaterial({ color }),
+    ));
+  }
+
+  reservoir(43.5, [[0, -1.65], [0.84, -1.42], [1.45, -0.82], [1.55, 0], [1.24, 0.9], [0.63, 2], [0, 2.25]], cyan);
+  reservoir(37.6, [[0, -1.48], [0.95, -1.12], [1.35, -0.6], [1.47, 0], [1.35, 0.6], [0.95, 1.12], [0, 1.48]], amber);
+  transferLine([[1.1, 42.6], [2.23, 40], [3.32, 34], [3.56, 22], [3.56, 8], [2.85, 6], [0.85, 5.7]], cyan);
+  transferLine([[1.27, 37.6], [2.26, 36.9], [2.83, 34.6], [3, 29]], amber);
 }
 
 function createStage(stage) {
@@ -185,18 +226,27 @@ function createStage(stage) {
   shell.renderOrder = 3;
   body.add(shell);
 
+  let hotRing;
   if (booster) {
-    for (const [r, y, h] of [
-      [4.5, 2.7, 1.2],
-      [4.52, 66.8, 1.2],
-      [4.52, 70.35, 0.6],
-    ])
-      band(r, y, h);
-    for (let i = 0; i < 22; i++) {
-      const a = (TAU * i) / 22,
-        b = (TAU * (i + 0.58)) / 22;
-      line([4.45 * Math.cos(a), 67.3, 4.45 * Math.sin(a)], [4.45 * Math.cos(b), 70.1, 4.45 * Math.sin(b)]);
+    band(4.5, 2.7, 1.2);
+    hotRing = new THREE.Group();
+    const metal = new THREE.MeshStandardMaterial({ color: 0x859aa4, side: THREE.DoubleSide });
+    for (const y of [68.05, 70.35]) {
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(4.52, 4.52, 0.58, 48, 1, true), metal);
+      rim.position.y = y;
+      hotRing.add(rim);
     }
+    const struts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.26, 2.15, 0.18), metal, 28);
+    const node = new THREE.Object3D();
+    for (let i = 0; i < struts.count; i++) {
+      const a = TAU * i / struts.count;
+      node.position.set(4.45 * Math.sin(a), 69.2, 4.45 * Math.cos(a));
+      node.rotation.set(0, a, i % 2 ? 0.13 : -0.13, 'YXZ');
+      node.updateMatrix();
+      struts.setMatrixAt(i, node.matrix);
+    }
+    hotRing.add(struts);
+    body.add(hotRing);
     for (let i = 0; i < 4; i++) {
       const fin = new THREE.Object3D();
       fin.rotation.y = 0.34 + (i * Math.PI) / 2;
@@ -302,32 +352,23 @@ function createStage(stage) {
   body.add(structure);
   for (const g of new Set([...geometries, ...details])) g.dispose();
 
-  function tank(bounds, color, layer) {
+  function tank(bounds, color, layer, inwardFloor = false) {
     const [bottom, top] = bounds;
     const h = top - bottom;
-    const vessel = createTankVolume(radius, h, cap, color);
+    const vessel = createTankVolume(radius, h, cap, color, booster, inwardFloor);
     const center = (bottom + top) / 2;
     vessel.tank.position.y = center;
     body.add(vessel.tank);
     // The inset isolates this tank. External fins and the other liquid would
     // otherwise obscure its surface near a full or nearly empty working load.
     vessel.liquidMesh.layers.enable(layer);
-    const wallProfile = [];
-    for (const sign of [-1, 1]) {
-      for (let i = 0; i <= 12; i++) {
-        const phi = Math.PI / 2 * (sign < 0 ? 1 - i / 12 : i / 12);
-        wallProfile.push([
-          (radius + 0.05) * Math.cos(phi),
-          sign * (h / 2 - cap + (cap + 0.05) * Math.sin(phi)),
-        ]);
-      }
-    }
-    const wall = new THREE.Mesh(revolved(wallProfile), glass);
+    const wall = new THREE.Mesh(revolved(tankProfile(radius + 0.015, h, cap, inwardFloor)), glass);
     wall.layers.set(layer);
     wall.renderOrder = 3;
     vessel.tank.add(wall);
     // Meridians follow the dished heads; only the two weld rings encircle the cylinder.
     for (const sign of [-1, 1]) {
+      if (inwardFloor && sign < 0) continue; // The oxygen tank owns the shared dome outline.
       const base = center + sign * (h / 2 - cap);
       ring(radius, base);
       for (let n = 0; n < 8; n++) {
@@ -345,13 +386,14 @@ function createStage(stage) {
     return vessel;
   }
   const oxygen = tank(layout.oxygen, cyan, 2),
-    methane = tank(layout.methane, amber, 1);
+    methane = tank(layout.methane, amber, 1, booster);
+  const interior = booster ? addBoosterInterior(body) : null;
+  if (!booster) addShipHeaderTanks(body);
   for (const [r, y] of booster
     ? [
         [4.52, 2.05],
         [4.52, 3.4],
         [4.52, 67.5],
-        [4.52, 70.7],
       ]
     : [
         [4.52, 0.52],
@@ -380,7 +422,7 @@ function createStage(stage) {
   );
   outlines.renderOrder = 4;
   body.add(outlines);
-  return { root, body, oxygen, methane, height };
+  return { root, body, oxygen, methane, height, hotRing, interior };
 }
 
 export function createTankView(mount) {
@@ -407,8 +449,11 @@ export function createTankView(mount) {
   mount.append(frame);
 
   const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(0xe2f3ff, 0x536571, 2.1));
+  const fill = new THREE.HemisphereLight(0xe2f3ff, 0x536571, 2.1);
+  fill.layers.enableAll();
+  scene.add(fill);
   const key = new THREE.DirectionalLight(0xffeedb, 2.2);
+  key.layers.enableAll();
   key.position.set(-5, 7, 9);
   scene.add(key);
   const models = { booster: createStage('booster'), ship: createStage('ship') };
@@ -449,15 +494,25 @@ export function createTankView(mount) {
   }
   function draw() {
     if (!last || !width || !height) return;
-    const { stage, liquid } = last;
+    const { stage, liquid, time } = last;
+    const isBooster = stage === 'booster';
+    const selected = !isBooster && detail === 'aft' ? 'methane' : detail;
+    const aft = selected === 'aft';
+    const detailLabel = aft ? '尾部剖面' : selected === 'oxygen' ? '液氧液面' : '甲烷液面';
+    if (label.textContent !== detailLabel) {
+      label.textContent = detailLabel;
+      canvas.setAttribute('aria-label', '贮箱纵剖，右侧放大' + detailLabel);
+    }
     const current = models[stage];
     models.booster.root.visible = stage === 'booster';
     models.ship.root.visible = stage === 'ship';
+    if (isBooster) current.hotRing.visible = time < RING_RELEASE;
+    current.oxygen.cutaway.value = current.methane.cutaway.value = isBooster;
     current.root.rotation.z = liquid.bodyAngle;
     current.root.updateMatrixWorld(true);
     const oxygenAnchor = current.oxygen.update(liquid.fraction, liquid.oxygen);
     const methaneAnchor = current.methane.update(liquid.fraction, liquid.methane);
-    const surfaceAnchor = detail === 'oxygen' ? oxygenAnchor : methaneAnchor;
+    const surfaceAnchor = selected === 'oxygen' ? oxygenAnchor : methaneAnchor;
 
     const overviewWidth = Math.round(width * 0.535);
     const aspect = overviewWidth / height;
@@ -486,7 +541,7 @@ export function createTankView(mount) {
       w = Math.max(20, width - left - 12);
     const h = Math.max(20, Math.round(Math.min(height * 0.61, w * 0.92)));
     const bottom = Math.round((height - h) * 0.43);
-    const detailWidth = 11.6,
+    const detailWidth = aft ? current.interior.detailWidth : 11.6,
       detailHeight = (detailWidth * h) / w;
     Object.assign(frame.style, {
       left: left + 'px',
@@ -495,13 +550,18 @@ export function createTankView(mount) {
       bottom: bottom + 'px',
     });
     zoom.textContent = (w / detailWidth / (height / span)).toFixed(1) + '×';
-    target.set(surfaceAnchor[0], current[detail].tank.position.y + surfaceAnchor[1], 0);
+    current.oxygen.cutaway.value = current.methane.cutaway.value = false;
+    detailCamera.layers.set(aft ? 3 : selected === 'methane' ? 1 : 2);
+    if (aft) {
+      target.copy(current.interior.detailTarget);
+      detailEye.set(0.26, 0.46, 1).normalize();
+    } else {
+      target.set(surfaceAnchor[0], current[selected].tank.position.y + surfaceAnchor[1], 0);
+      const [nx, ny] = liquid[selected].normal;
+      detailEye.set(0.58 * nx + 0.18 * ny, 0.58 * ny - 0.18 * nx, 1).normalize();
+    }
     current.body.localToWorld(target);
     detailCamera.up.copy(axis).applyQuaternion(current.root.quaternion);
-    const [nx, ny] = liquid[detail].normal;
-    // Keep body-up on screen and view the interface from the gas side, even
-    // when the liquid has settled against the sidewall or the upper dome.
-    detailEye.set(0.58 * nx + 0.18 * ny, 0.58 * ny - 0.18 * nx, 1).normalize();
     detailCamera.position
       .copy(detailEye)
       .applyQuaternion(current.root.quaternion)
@@ -548,19 +608,16 @@ export function createTankView(mount) {
   observer.observe(mount);
   canvas.addEventListener('webglcontextrestored', draw);
   function setDetail(name) {
-    if (detail === name || !['methane', 'oxygen'].includes(name)) return;
+    if (detail === name || !['methane', 'oxygen', 'aft'].includes(name)) return;
     detail = name;
-    detailCamera.layers.set(name === 'methane' ? 1 : 2);
-    label.textContent = name === 'methane' ? '甲烷液面' : '液氧液面';
-    canvas.setAttribute('aria-label', '透明箭体中的液氧和液态甲烷，右侧放大' + label.textContent);
     draw();
   }
-  setDetail('methane');
+  setDetail('aft');
   resize();
   return {
     setDetail,
-    render(stage, liquid) {
-      last = { stage, liquid };
+    render(stage, liquid, time) {
+      last = { stage, liquid, time };
       draw();
     },
     dispose() {

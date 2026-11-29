@@ -7,6 +7,7 @@ import { createReplayDynamics } from './dynamics.js';
 export const START = -10;
 export const END = 3940;
 export const STAGING = 161;
+export const RING_RELEASE = 224;
 export const CATCH = 416;
 
 export const sources = [

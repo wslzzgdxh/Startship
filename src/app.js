@@ -5,6 +5,7 @@ import { icon, mountIcons } from './icons.js';
 import { START, END, events, sources, sample, setDynamicsOptions } from './mission.js';
 import { createLiquidSampler } from './liquid-motion.js';
 import { geoAt } from './geography.js';
+import { createViewportRecorder } from './viewport-recorder.js';
 
 const $ = (id) => document.getElementById(id);
 const cameras = [
@@ -40,7 +41,7 @@ let time = START,
 const sampleLiquid = createLiquidSampler(sample, START, END);
 let lastTankTime = NaN, lastTankStage = null;
 let lastLiquid, drawnLiquid;
-let tankDetail = 'methane';
+const tankDetails = { booster: 'aft', ship: 'methane' };
 let followTelemetry = true;
 const dynamicsOptions = { mode: 'model', dragScale: 1 };
 const oneDecimal = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 });
@@ -150,6 +151,9 @@ function engineMap(count) {
 }
 function setStage(which, manual = true) {
   stage = which;
+  $('ship-tank-note').hidden = stage !== 'ship';
+  $('booster-tank-note').hidden = stage !== 'booster';
+  updateTankDetail();
   if (manual) followTelemetry = false;
   document.querySelectorAll('[data-stage], [data-tank-stage]').forEach((b) => {
     const selected = (b.dataset.stage || b.dataset.tankStage) === stage;
@@ -239,7 +243,7 @@ function liquidAt(state) {
   return lastLiquid;
 }
 function paintTankLoads(liquid) {
-  const surface = liquid[tankDetail];
+  const surface = liquid[tankDetails[stage]];
   const [gx, gy] = surface.effectiveGravity;
   const g = Math.hypot(gx, gy) / 9.80665;
   $('tank-g').textContent = g > 0 && g < 0.005 ? '<0.01' : g.toFixed(2);
@@ -250,6 +254,16 @@ function paintTankLoads(liquid) {
   const [nx, ny] = surface.normal;
   $('tank-angle').textContent = liquid.fraction > 0 ? signedDegrees(Math.atan2(-nx, ny)) : '—';
   $('tank-motion').textContent = liquid.fraction > 0 ? surface.surfaceSpeedMps.toFixed(2) : '—';
+}
+function updateTankDetail() {
+  const detail = tankDetails[stage];
+  document.querySelectorAll('[data-tank-detail]').forEach((button) => {
+    button.hidden = button.dataset.tankDetail === 'aft' && stage !== 'booster';
+    button.setAttribute('aria-pressed', button.dataset.tankDetail === detail);
+  });
+  $('tank-aft-note').hidden = detail !== 'aft';
+  $('tank-loads').hidden = detail === 'aft';
+  tankView?.setDetail(detail);
 }
 function paint() {
   const s = sample(time);
@@ -268,7 +282,7 @@ function paint() {
   $('speed').textContent = speed === null ? '—' : speed.toLocaleString('en-US');
   $('tele-source').textContent = s[stage + 'Source'];
   $('tank-fraction').textContent = (100 * s.dynamics[stage].propellantFraction).toFixed(1);
-  paintTankLoads(liquidAt(s));
+  if (tankDetails[stage] !== 'aft') paintTankLoads(liquidAt(s));
   paintDynamics(s);
   updateClock();
   const active = s[stage + 'Engines'];
@@ -372,7 +386,7 @@ const eventButtons = () =>
     .join('');
 
 const tankDescription =
-  '贮箱透视展示本级的液态甲烷与液氧主贮箱。选择介质可放大它的液面，箭首在放大图中朝上。箭头表示这个贮箱中心的有效重力，倾角以贮箱横截面为零度。受力改变后，液体会继续流动和回摆。有效重力很小时，原有的运动仍可延续。两箱的装量按本级剩余比例估算。';
+  '助推器默认放大尾部剖面，可看到液氧着陆箱环绕中央甲烷降液管。选择「甲烷液面」或「液氧液面」可观察相应主箱的晃动，箭首在放大图中朝上。箭头表示贮箱中心的有效重力，倾角以贮箱横截面为零度。两座主箱的装量按本级剩余比例估算。';
 
 const systems = [
   [
@@ -468,6 +482,11 @@ $('systems-view').innerHTML =
   '<div class="detail-body"><p>两级在热分离前一起上升。分离后，助推器按任务时序返推、滑行、着陆点火并进入回收臂。星舰继续滑行、再入、翻转并溅落。</p><p>受力回放沿参考航迹更新各级推进剂余量，将质量变化和气动力计入俯仰响应。分离前按组合体计算，分离后分别计算两级。切换到关键帧可查看作为对照的原始动作。</p><p>' +
   tankDescription + '</p></div></article>';
 const mediaSources = [
+  {
+    title: 'The Ringwatchers · Super Heavy 推进剂分配系统',
+    url: 'https://ringwatchers.com/article/booster-prop-distribution',
+    note: '同代助推器的制造照片与部件重建，用于核对一级尾部液氧着陆箱、甲烷降液管及集液区的相对位置。',
+  },
   {
     title: 'NASA Worldview · 试飞当天的真彩色影像',
     url: 'https://worldview.earthdata.nasa.gov/?t=2024-10-13',
@@ -577,12 +596,9 @@ document.addEventListener('click', (e) => {
   if (b.dataset.crewSeat) setCrewStation(b.dataset.crewSeat);
   if (b.dataset.stage || b.dataset.tankStage) setStage(b.dataset.stage || b.dataset.tankStage);
   if (b.dataset.tankDetail) {
-    tankDetail = b.dataset.tankDetail;
-    document.querySelectorAll('[data-tank-detail]').forEach((button) => {
-      button.setAttribute('aria-pressed', button.dataset.tankDetail === tankDetail);
-    });
-    tankView?.setDetail(tankDetail);
-    paintTankLoads(liquidAt(sample(time)));
+    tankDetails[stage] = b.dataset.tankDetail;
+    updateTankDetail();
+    if (tankDetails[stage] !== 'aft') paintTankLoads(liquidAt(sample(time)));
   }
   if (b.dataset.dynamicsMode && b.dataset.dynamicsMode !== dynamicsOptions.mode) {
     changeDynamics({ mode: b.dataset.dynamicsMode });
@@ -658,15 +674,28 @@ document.addEventListener('keydown', (e) => {
     go(time + (e.key === 'ArrowRight' ? 5 : -5));
   }
 });
-function refreshWorld() {
+const viewportRecorder = createViewportRecorder(
+  $('record-viewport'),
+  $('record-status'),
+  () => refreshWorld(true),
+);
+function refreshWorld(force = false) {
   if (tab !== 'console' || (!world && !tankView)) return;
   const state = sample(time);
-  const result = world?.render(time, state);
-  if (result) $('needle').setAttribute('transform', 'rotate(' + Math.round(-result.bearing) + ' 21 21)');
+  const result = world?.render(time, state, force);
+  if (result) {
+    const canvas = $('canvas-mount').firstElementChild;
+    const resolution = `${canvas.width} × ${canvas.height}`;
+    if ($('viewport-resolution').textContent !== resolution) {
+      $('viewport-resolution').textContent = resolution;
+    }
+    viewportRecorder.capture(canvas);
+    $('needle').setAttribute('transform', 'rotate(' + Math.round(-result.bearing) + ' 21 21)');
+  }
   if (tankView) {
     const liquid = liquidAt(state);
     if (drawnLiquid !== liquid) {
-      tankView.render(stage, liquid);
+      tankView.render(stage, liquid, time);
       drawnLiquid = liquid;
     }
   }
@@ -704,6 +733,7 @@ try {
   world.setCamera(camera);
   refreshWorld();
   $('load-status').hidden = true;
+  viewportRecorder.connect($('canvas-mount').firstElementChild);
 } catch (error) {
   console.error('三维场景初始化失败', error);
   world = null;
@@ -713,7 +743,7 @@ try {
 try {
   const { createTankView } = await import('./tank-view.js');
   tankView = createTankView($('tank-mount'));
-  tankView.setDetail(tankDetail);
+  updateTankDetail();
   refreshWorld();
   $('tank-status').hidden = true;
 } catch (error) {

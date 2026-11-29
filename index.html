@@ -46,9 +46,13 @@
               <h2>
                 <span class="accent-icon"><i data-icon="view"></i></span>仿真视窗 <small>VIEWPORT</small>
               </h2>
-              <button id="fullscreen" class="icon-btn" title="放大视窗" aria-label="放大视窗">
-                <i data-icon="expand"></i>
-              </button>
+              <div class="viewport-tools">
+                <span id="viewport-resolution" title="三维画布的实际渲染像素"></span>
+                <button id="record-viewport" class="text-btn" type="button" title="录制 4K MP4 视频" disabled>开始录制</button>
+                <button id="fullscreen" class="icon-btn" title="放大视窗" aria-label="放大视窗">
+                  <i data-icon="expand"></i>
+                </button>
+              </div>
             </div>
             <div id="viewbox">
               <div class="canvas-mount" id="canvas-mount"></div>
@@ -79,6 +83,7 @@
               </div>
               <div class="load-status" id="load-status">正在建立三维场景…</div>
             </div>
+            <p id="record-status" role="status" hidden></p>
             <div class="camera-bar">
               <span class="camera-label"><i data-icon="camera"></i>机位</span>
               <div class="camera-buttons" id="camera-buttons"></div>
@@ -186,18 +191,22 @@
                 <div id="tank-mount"></div>
                 <p id="tank-status" role="status">正在加载贮箱视图…</p>
               </div>
+              <p id="booster-tank-note" class="tank-note">主甲烷箱在上，主液氧箱在下，两箱共用一道穹顶。琥珀色降液管贯穿主液氧箱。</p>
+              <p id="ship-tank-note" class="tank-note" hidden>鼻锥内从上到下为液氧头箱、甲烷头箱。头箱液位和管路为示意。</p>
               <figcaption class="tank-caption">
                 <div class="tank-reading">
-                  <span>推进剂余量<small>估算</small></span>
+                  <span>全级推进剂余量<small>估算</small></span>
                   <strong><span id="tank-fraction">—</span><small>%</small></strong>
                 </div>
-                <div class="tank-legend" role="group" aria-label="放大液面">
-                  <button type="button" data-tank-detail="methane" aria-pressed="true" title="放大液态甲烷液面"><i class="methane-key" aria-hidden="true"></i>液态甲烷 <b>CH₄</b></button>
-                  <button type="button" data-tank-detail="oxygen" aria-pressed="false" title="放大液氧液面"><i class="oxygen-key" aria-hidden="true"></i>液氧 <b>LOX</b></button>
+                <div class="tank-legend" role="group" aria-label="贮箱局部视图">
+                  <button type="button" data-tank-detail="aft" aria-pressed="true" title="放大一级尾部构造"><i class="landing-tank-key" aria-hidden="true"></i>尾部剖面</button>
+                  <button type="button" data-tank-detail="methane" aria-pressed="false" title="放大主甲烷箱液面"><i class="methane-key" aria-hidden="true"></i>甲烷液面 <b>CH₄</b></button>
+                  <button type="button" data-tank-detail="oxygen" aria-pressed="false" title="放大主液氧箱液面"><i class="oxygen-key" aria-hidden="true"></i>液氧液面 <b>LOX</b></button>
                 </div>
               </figcaption>
             </figure>
-            <dl class="tank-loads" aria-label="当前放大贮箱的液体运动估算">
+            <p id="tank-aft-note" class="tank-note">降液管穿过青绿色液氧着陆箱的中央，向下通到甲烷集液区。着陆箱装量未知。</p>
+            <dl id="tank-loads" class="tank-loads" aria-label="当前放大主贮箱的液体运动估算" hidden>
               <div title="当前贮箱中心的有效重力。箭头使用放大图的坐标，箭首朝上。">
                 <dt>有效重力</dt>
                 <dd><svg class="tank-vector" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7"/><path id="tank-vector" d="M8 3.5v9m-3-3 3 3 3-3"/></svg><span id="tank-g">—</span><small>g</small></dd>

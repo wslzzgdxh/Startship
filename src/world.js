@@ -6,7 +6,7 @@ import { createEffects } from './effects.js';
 import { createFlightFX } from './flightfx.js';
 import { createCabinCamera } from './cabin-camera.js';
 import { addEngineGlow } from './engine-glow.js';
-import { CATCH, STAGING, sample } from './mission.js';
+import { CATCH, RING_RELEASE, STAGING, sample } from './mission.js';
 import { geoAt, launchSiteFrame } from './geography.js';
 
 const clamp = THREE.MathUtils.clamp;
@@ -17,7 +17,9 @@ export function createWorld(mount) {
     alpha: false,
     powerPreference: 'high-performance',
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.65));
+  // The video and both flight cameras share one fixed UHD frame.
+  renderer.setSize(3840, 2160, false);
+  const aspect = renderer.domElement.width / renderer.domElement.height;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -25,7 +27,7 @@ export function createWorld(mount) {
   mount.appendChild(renderer.domElement);
   renderer.domElement.setAttribute('aria-label', '可旋转、可缩放的 Starship 与发射场三维模型');
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(38, 1, 0.2, 60000);
+  const camera = new THREE.PerspectiveCamera(38, aspect, 0.2, 60000);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enablePan = false;
   controls.minDistance = 8;
@@ -43,6 +45,8 @@ export function createWorld(mount) {
   THREE.DefaultLoadingManager.onProgress = invalidate;
   renderer.domElement.addEventListener('webglcontextrestored', invalidate);
   const crewView = createCabinCamera(renderer.domElement, invalidate);
+  crewView.camera.aspect = aspect;
+  crewView.camera.updateProjectionMatrix();
   const sight = new THREE.Vector3();
   const { pad, booster, ship, cockpit, setArms, setFlightPose } = createHardware();
   const site = new THREE.Group();
@@ -52,17 +56,16 @@ export function createWorld(mount) {
   const effects = createEffects(scene);
   const flightFX = createFlightFX(scene);
   // A detached visual copy follows its own brief track after boostback.
-  const ringRelease = 224;
   const ring = booster.userData.hotRing;
   const freeRing = ring.clone();
   let releaseAngle;
   const releasePoint = new THREE.Vector3(), releaseDrift = new THREE.Vector3();
   function updateReleasePose() {
-    const state = sample(ringRelease);
+    const state = sample(RING_RELEASE);
     const base = v(...state.booster);
     releaseAngle = state.boosterAngle;
     releasePoint.copy(ring.position).applyAxisAngle(v(0, 0, 1), releaseAngle).add(base);
-    releaseDrift.fromArray(sample(ringRelease + 1).booster).sub(base);
+    releaseDrift.fromArray(sample(RING_RELEASE + 1).booster).sub(base);
   }
   updateReleasePose();
   freeRing.visible = false;
@@ -95,23 +98,6 @@ export function createWorld(mount) {
     previousCatchOffset = null;
   const framingRotation = new THREE.Quaternion();
   const oldHeading = new THREE.Vector3(), newHeading = new THREE.Vector3();
-  let width = 0,
-    height = 0;
-  const observer = new ResizeObserver(() => {
-    const w = mount.clientWidth,
-      h = mount.clientHeight;
-    if (!w || !h) return;
-    if (w === width && h === height) return;
-    invalidate();
-    width = w;
-    height = h;
-    renderer.setSize(w, h, false);
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
-    crewView.camera.aspect = w / h;
-    crewView.camera.updateProjectionMatrix();
-  });
-  observer.observe(mount);
   return {
     setCamera(which) {
       cameraMode = which;
@@ -138,8 +124,8 @@ export function createWorld(mount) {
       updateReleasePose();
       invalidate();
     },
-    render(t, s) {
-      if (!mount.clientWidth || (lastTime === t && !dirty)) return;
+    render(t, s, force = false) {
+      if (!mount.clientWidth || (!force && lastTime === t && !dirty)) return;
       booster.position.fromArray(s.booster);
       ship.position.fromArray(s.ship);
       booster.rotation.z = s.boosterAngle;
@@ -150,7 +136,7 @@ export function createWorld(mount) {
       shipBells(t, s.shipEngines);
       inspectionBoosterBells(t, s.boosterEngines);
       inspectionShipBells(t, s.shipEngines);
-      const sinceRelease = t - ringRelease;
+      const sinceRelease = t - RING_RELEASE;
       ring.visible = sinceRelease < 0;
       freeRing.visible = sinceRelease >= 0 && sinceRelease < 38;
       if (freeRing.visible) {

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { layouts } from '../src/tank-layout.js';
 import { createLiquidSampler } from '../src/liquid-motion.js';
 import { sample, setDynamicsOptions } from '../src/mission.js';
 
@@ -77,7 +78,9 @@ test('turning motion produces opposite rotational increments at the two tank cen
   const { methane, oxygen } = liquid('booster', 1.5);
   assert.ok(methane.effectiveGravity[0] > 0 && oxygen.effectiveGravity[0] < 0);
   assert.ok(methane.effectiveGravity[1] > 0 && oxygen.effectiveGravity[1] < 0);
-  close(methane.effectiveGravity[0] - oxygen.effectiveGravity[0], (54.7 - 23.9) * 0.1);
+  const center = ([low, high]) => (low + high) / 2;
+  const spacing = center(layouts.booster.methane) - center(layouts.booster.oxygen);
+  close(methane.effectiveGravity[0] - oxygen.effectiveGravity[0], spacing * 0.1);
   assert.ok(methane.surfaceSpeedMps > 0.01);
   assert.ok(oxygen.surfaceSpeedMps > 0.01);
 });
