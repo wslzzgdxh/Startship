@@ -258,6 +258,14 @@ h1 em {
   display: block;
   font-family: var(--mono);
 }
+#mission-select {
+  background: #20272a;
+  border: 1px solid #4c514f;
+  border-radius: 4px;
+  padding: 2px 4px;
+  color: var(--ink);
+  font: 600 13px var(--mono);
+}
 .mission-tag small {
   font-size: 9px;
   color: #8f9597;
@@ -536,7 +544,10 @@ h1 em {
 }
 .camera-buttons {
   gap: 4px;
+  flex-wrap: wrap;
+  min-width: 0;
 }
+.camera-label, .gesture { flex-shrink: 0; }
 .camera-buttons button {
   font-size: 12px;
   padding: 5px 11px;
@@ -580,6 +591,33 @@ h1 em {
   color: #b0e8df;
 }
 #center-look { margin-left: auto; }
+#boarding-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 16px;
+  background: #20272a;
+  border-top: 1px solid #343d40;
+}
+.boarding-heading, .boarding-controls, .boarding-exits {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.boarding-heading { width: 100%; font-size: 13px; }
+.boarding-heading span { font-size: 11px; color: #a0b8b6; }
+.boarding-controls { flex: 1 1 240px; min-width: 0; }
+.boarding-exits { flex-wrap: wrap; }
+.boarding-exits button {
+  padding: 4px 7px;
+  font-size: 12px;
+  border: 1px solid #496769;
+  border-radius: 4px;
+  color: #b0e8df;
+}
+.boarding-exits button:hover { background: #263f40; }
+#boarding-clock { color: #ced4d5; font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #viewbox.is-cabin::after { background: none; }
 .is-cabin .location {
   padding: 5px 8px;
@@ -1592,6 +1630,10 @@ dialog::backdrop {
 .control-notes p:last-child {
   margin-bottom: 0;
 }
+.vehicle-specs { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.vehicle-specs th, .vehicle-specs td { padding: 8px 4px; text-align: left; border-bottom: 1px solid var(--line); }
+.vehicle-specs thead { font-size: 12px; color: #a0b8b6; }
+.vehicle-specs tbody { font-size: 14px; }
 .sources {
   padding-top: 5px;
   padding-bottom: 5px;
@@ -1679,4 +1721,70 @@ dialog::backdrop {
   padding: 5px 9px;
   font-size: 11px;
   line-height: 1.5;
+}
+
+[data-mission="15"] #viewbox:has(#load-status:not([hidden])) { background: #273d4a; }
+[data-mission="15"] .phase-summary { padding: 12px 16px; }
+[data-mission="15"] .phase-summary strong { font-size: 14px; }
+[data-mission="15"] .phase-summary p { margin: 4px 0 0; }
+.mission-link { color: #edac79; text-underline-offset: 3px; }
+[data-mission="15"] .status-rows b { font-variant-numeric: tabular-nums; }
+@media (min-width: 601px) and (max-width: 850px) {
+  [data-mission="15"] .dashboard { grid-template-areas: "view view" "playback playback" "tanks telemetry" "tanks ground" "dynamics dynamics" "engines engines"; }
+}
+@media (max-width: 600px) {
+  [data-mission="15"] .dashboard { grid-template-areas: "view" "playback" "telemetry" "tanks" "dynamics" "engines" "ground"; }
+  [data-mission="15"] .camera-buttons { flex: 1; display: grid; grid-template-columns: repeat(6, 1fr); }
+  [data-mission="15"] .camera-buttons button { padding: 6px 3px; }
+}
+@media (max-width: 430px) {
+  [data-mission="15"] .camera-buttons { grid-template-columns: repeat(3, 1fr); }
+}
+.ship-track { margin: 0; padding: 10px 15px 6px; }
+.ship-track-map {
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid #384b51;
+  border-radius: 4px;
+  background: linear-gradient(#0a1a2170,#0a1a2170), url('/assets/earth-october.webp') center / 100% 100%, #172529;
+}
+.ship-track-map svg { width: 100%; display: block; }
+.ship-track-grid { fill: none; stroke: #bad9da; stroke-width: .4; opacity: .25; }
+.ship-track-path { fill: none; stroke: #fdc98b; stroke-width: 1.5; stroke-linejoin: round; }
+.ship-track-fix { fill: #fff5ce; stroke: #be713c; stroke-width: 1.4; }
+.ship-track figcaption { display: flex; justify-content: space-between; gap: 6px; margin-top: 6px; font: 12px var(--mono); }
+.ship-track figcaption b { font: 400 12px var(--sans); color: #b6c2c5; }
+.ship-track p { font-size: 11px; color: #a1acb0; margin: 4px 0 0; }
+
+.footage { margin-bottom: 16px; }
+.footage > p, .footage-item p {
+  color: #b1b9bb;
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 4px 0 0;
+}
+.footage > p { margin: 12px 18px; }
+.footage-item {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr auto;
+  gap: 18px;
+  align-items: center;
+  padding: 14px 18px;
+  border-top: 1px solid #ffffff14;
+}
+.footage-item h3 { font-size: 15px; margin: 0; }
+.footage-links { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+.footage-links a { padding: 3px 0; font-variant-numeric: tabular-nums; }
+.footage-item button {
+  font-size: 13px;
+  padding: 8px 12px;
+  border-radius: 4px;
+  color: var(--orange);
+  border: 1px solid #784e31;
+}
+.footage-item button:hover, .footage-item button:focus-visible { background: #402c1e; }
+@media (max-width: 780px) {
+  .footage-item { grid-template-columns: 1fr auto; gap: 8px; padding: 12px 14px; }
+  .footage-item > :first-child { grid-column: 1 / -1; }
+  .footage-links { gap: 4px 10px; }
 }

@@ -50,7 +50,7 @@ function cloudBank(scene, texture, count, motion, tint, opacity) {
         vec3 drift=vec3(0.);
         float size=1.;
         ${motion}
-        vec4 center=viewMatrix*vec4(origin+drift,1.);
+        vec4 center=modelViewMatrix*vec4(origin+drift,1.);
         vec2 p=position.xy;
         float spin=(seed.z-.5)*2.7+age*(seed.w-.5);
         mat2 rotate=mat2(cos(spin),sin(spin),-sin(spin),cos(spin));
@@ -104,7 +104,7 @@ function spray(scene) {
         float radius=2.4+speed;
         vec3 drop=vec3(cos(a)*radius,1.5+age*(15.+7.*seed.w)-age*age*22.,sin(a)*radius);
         vec3 velocity=vec3(cos(a)*(9.+8.*seed.z),15.+7.*seed.w-age*44.,sin(a)*(9.+8.*seed.z));
-        vec4 p=viewMatrix*vec4(drop,1.);
+        vec4 p=modelViewMatrix*vec4(drop,1.);
         vec2 flow=normalize((mat3(viewMatrix)*velocity).xy+vec2(.0001));
         p.xy+=flow*position.y*(.4+seed.x*.85)+vec2(-flow.y,flow.x)*position.x*(.12+age*.21);
         uv0=uv;
@@ -141,6 +141,7 @@ function exhaust(scene, width, length) {
       core: { value: core },
       radius: { value: width },
       tail: { value: length },
+      seaLevel: { value: 0 },
     };
     const material = new THREE.ShaderMaterial({
       uniforms,
@@ -150,7 +151,7 @@ function exhaust(scene, width, length) {
       forceSinglePass: true,
       blending: THREE.AdditiveBlending,
       vertexShader: `
-        uniform float t,power,core,radius,tail;
+        uniform float t,power,core,radius,tail,seaLevel;
         varying vec2 flow;
         varying float ground;
         void main(){
@@ -163,7 +164,7 @@ function exhaust(scene, width, length) {
           p.xz*=radius*(.22+.78*sqrt(power))*mix(1.,.58,core)*bell;
           p.y*=tail*(.21+.79*power)*mix(1.,.78,core)*mix(1.,wave,h);
           vec4 world=modelMatrix*vec4(p,1.);
-          ground=world.y;
+          ground=world.y-seaLevel;
           flow=vec2(uv.x,h);
           gl_Position=projectionMatrix*viewMatrix*world;
         }`,
@@ -195,7 +196,7 @@ function exhaust(scene, width, length) {
   const glow = new THREE.PointLight('#ffbd75', 0, 34, 1.4);
   group.add(glow);
   scene.add(group);
-  return (time, position, angle, power) => {
+  return (time, position, angle, power, seaLevel = 0) => {
     group.visible = power > 0.001;
     if (!group.visible) return;
     group.position.copy(position);
@@ -203,6 +204,7 @@ function exhaust(scene, width, length) {
     for (const uniforms of layers) {
       uniforms.t.value = time;
       uniforms.power.value = power;
+      uniforms.seaLevel.value = seaLevel;
     }
     glow.intensity = power * 90 * (0.9 + 0.1 * Math.sin(time * 15));
   };
@@ -272,8 +274,8 @@ export function createEffects(scene) {
     update(time, state) {
       setPosition(bp, state.booster);
       setPosition(sp, state.ship);
-      boostFlame(time, bp, state.boosterAngle, state.boostPower);
-      shipFlame(time, sp, state.shipAngle, state.shipPower);
+      boostFlame(time, bp, state.boosterAngle, state.boostPower, state.seaLevel);
+      shipFlame(time, sp, state.shipAngle, state.shipPower, state.seaLevel);
       waterJets(time, state.water);
       fog(time, base, state.water);
       const surfacePower = 1 - THREE.MathUtils.smoothstep(bp.y, 20, 132);

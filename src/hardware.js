@@ -1,6 +1,10 @@
+import { createPadTwo } from './pad-two.js';
+import { padTwo } from './pad-two-layout.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cockpitWindow, createCockpit } from './cockpit.js';
+import { crewHatch, flight5 } from './flight5-spec.js';
+import { createTankFarm } from './environment.js';
 
 const TAU = 2 * Math.PI;
 const up = new THREE.Vector3(0, 1, 0);
@@ -8,6 +12,8 @@ const box = new THREE.BoxGeometry();
 const tubes = new Map();
 const vec = (x, y, z) => new THREE.Vector3(x, y, z);
 const polar = (r, y, a) => vec(r * Math.sin(a), y, r * Math.cos(a));
+const hullRadius = flight5.diameterM / 2;
+const mountHeight = 17;
 
 function tube(sides) {
   if (!tubes.has(sides)) tubes.set(sides, new THREE.CylinderGeometry(1, 1, 1, sides));
@@ -170,7 +176,7 @@ function finishes() {
 }
 
 // Angular surface with height-based UVs, even along a tapered nose.
-function shell(profile, start = 0, span = TAU, sides = 72, textureMode = 'steel', aperture = false) {
+function shell(profile, start = 0, span = TAU, sides = 72, textureMode = 'steel', opening) {
   const vertices = [],
     normals = [],
     uvs = [],
@@ -181,13 +187,13 @@ function shell(profile, start = 0, span = TAU, sides = 72, textureMode = 'steel'
     const next = profile[Math.min(profile.length - 1, j + 1)];
     const slope = (previous[0] - next[0]) / (next[1] - previous[1] || 1);
     const length = Math.hypot(1, slope);
+    // Keep both jambs at a constant tangential distance from their centreline
+    // on a tapered hull. Rows above and below the opening share the same edges.
+    const halfAngle = opening ? Math.asin(opening.half / Math.max(4, radius)) : 0;
     for (let i = 0; i <= sides; i++) {
       let angle = start + (span * i) / sides;
-      if (aperture) {
-        // Fixed tangential width on the tapered hull gives a square opening
-        // when seen head on. All rows share edges, including above and below it.
-        const halfAngle = Math.asin(cockpitWindow.half / Math.max(4, radius));
-        const left = cockpitWindow.azimuth - halfAngle, right = cockpitWindow.azimuth + halfAngle;
+      if (opening) {
+        const left = opening.azimuth - halfAngle, right = opening.azimuth + halfAngle;
         if (i <= 6) angle = THREE.MathUtils.lerp(start, left, i / 6);
         else if (i <= 22) angle = THREE.MathUtils.lerp(left, right, (i - 6) / 16);
         else angle = THREE.MathUtils.lerp(right, start + span, (i - 22) / (sides - 22));
@@ -195,11 +201,11 @@ function shell(profile, start = 0, span = TAU, sides = 72, textureMode = 'steel'
       vertices.push(radius * Math.sin(angle), h, radius * Math.cos(angle));
       normals.push(Math.sin(angle) / length, slope / length, Math.cos(angle) / length);
       uvs.push(
-        textureMode === 'tiles' ? (angle * 4.5) / 1.6 : angle / TAU,
+        textureMode === 'tiles' ? (angle * hullRadius) / 1.6 : angle / TAU,
         h / (textureMode === 'tiles' ? 1.6 : 14.64),
       );
       if (j > 0 && i > 0) {
-        if (aperture && i > 6 && i <= 22 && previous[1] >= cockpitWindow.bottom && h <= cockpitWindow.top) continue;
+        if (opening && i > 6 && i <= 22 && previous[1] >= opening.bottom && h <= opening.top) continue;
         const k = j * (sides + 1) + i;
         indices.push(k - sides - 2, k - sides - 1, k, k - sides - 2, k, k - 1);
       }
@@ -277,9 +283,44 @@ function nozzle(f, m, radius, height, position) {
   }
 }
 
-function gridFin(f, m, angle) {
-  // Closely spaced square cells project past the hull on horizontal box frames.
+function gridFin(f, m, angle, version3, hingeY) {
   const P = (r, y, t) => polar(r, y, angle).add(vec(t * Math.cos(angle), 0, -t * Math.sin(angle)));
+  if (version3) {
+    // B22 rollout, NSF 01:01–01:08. The clipped corners and scalloped underside
+    // are visible in profile. Cell spacing is illustrative, not a shop drawing.
+    const rib = (x1, z1, x2, z2, thickness) => {
+      const length = Math.hypot(x2 - x1, z2 - z1);
+      const segments = 2 * Math.round(length / .42);
+      const strip = new THREE.BoxGeometry(length, .52, thickness, segments);
+      const vertices = strip.attributes.position;
+      for (let i = 0; i < vertices.count; i++) {
+        if (vertices.getY(i) > 0) continue;
+        const column = Math.round((vertices.getX(i) / length + .5) * segments);
+        vertices.setY(i, column % 2 ? -.35 : -.18);
+      }
+      strip.computeVertexNormals();
+      const yaw = angle - Math.atan2(z2 - z1, x2 - x1);
+      f.part(strip, m.dark, P(6.93 + (z1 + z2) / 2, hingeY, (x1 + x2) / 2),
+        new THREE.Quaternion().setFromAxisAngle(up, yaw));
+      strip.dispose();
+    };
+    // Diagonals clipped to an octagonal silhouette. Leave the cells open
+    // to the sky instead of drawing a lattice texture across an opaque slab.
+    const half = 2.04, bevel = 1.02, diagonal = 2 * half - bevel;
+    for (const s of [-1, 1]) {
+      rib(-bevel, s * half, bevel, s * half, .1);
+      rib(s * half, -bevel, s * half, bevel, .1);
+      for (let i = -7; i <= 7; i++) {
+        const shift = i * diagonal / 7;
+        const width = Math.min(diagonal, 2 * half - Math.abs(shift));
+        const lo = (shift - width) / 2, hi = (shift + width) / 2;
+        rib(lo, s * hi, hi, s * lo, Math.abs(i) === 7 ? .1 : .047);
+      }
+    }
+    f.block(P(4.85, hingeY, 0), .68, .54, 1.22, m.dark, angle);
+    return;
+  }
+  // Closely spaced square cells project past the hull on horizontal box frames.
   f.beam(P(4.18, 64.75, 0), P(5.6, 64.95, 0), 0.72, m.titanium, 0.72, true);
   const near = 5.0,
     far = 8.05,
@@ -327,29 +368,45 @@ function jointAt(group, hinge) {
   return group;
 }
 
-function boosterModel(m, fins) {
+function boosterModel(m, fins, version3) {
   const f = new Fabrication();
+  const finAngles = version3 ? [Math.PI / 2, -Math.PI / 6, -5 * Math.PI / 6] : [0.3, 1.86, 3.44, 5];
+  const hingeY = version3 ? 64.1 : 64.95;
+  const upperSkin = version3 ? m.skin.clone() : m.skin;
+  if (version3) {
+    // Dotted seams around the upper rings and along the panels. Keep this
+    // subtle at a distance by filtering the texture instead of adding studs.
+    upperSkin.map = texture(512, 256, (x, y) => {
+      const weld = y % 64 === 0 || x % 128 === 0;
+      const dimple = x % 8 === 2 && y % 4 === 0;
+      const steel = 193 + 6 * Math.sin(x * .11) + 4 * Math.cos(x * .27 + Math.floor(y / 64));
+      const shade = steel - (weld ? 38 : dimple ? 70 : 0);
+      return [shade, shade + 3, shade + 7];
+    });
+    upperSkin.map.repeat.set(2, 2);
+    upperSkin.name = 'V3 upper barrel panels';
+  }
   f.part(
     shell([
       [4.48, 1.05],
-      [4.5, 14.6],
-      [4.5, 20.2],
+      [hullRadius, 14.6],
+      [hullRadius, 20.2],
     ]),
     m.skin,
   );
   f.part(
     shell([
-      [4.5, 20.2],
-      [4.5, 57.4],
+      [hullRadius, 20.2],
+      [hullRadius, 57.4],
     ]),
     m.frost,
   );
   f.part(
     shell([
-      [4.5, 57.4],
-      [4.5, 67.65],
+      [hullRadius, 57.4],
+      [hullRadius, 67.65],
     ]),
-    m.skin,
+    upperSkin,
   );
   f.cylinder(vec(0, 1.91, 0), 4.46, 0.38, m.dark, 64);
   for (const [n, r, sz, rotation] of [
@@ -382,42 +439,108 @@ function boosterModel(m, fins) {
     f.block(vec(0, 64.14, side * 5.1), 1.12, 0.28, 0.82, m.rim);
   }
   flag(f, m, 0.1, 61.15);
-  f.part(
-    shell([
-      [4.48, 67.5],
-      [3.9, 68.05],
-      [2.65, 68.36],
-      [0.01, 68.55],
-    ]),
-    m.titanium,
-  );
-  const booster = f.build('Super Heavy · Booster 12');
-  const ring = new Fabrication();
-  band(ring, 4.525, 0.33, 0.7, m.skin);
-  band(ring, 4.525, 2.93, 0.62, m.skin);
-  for (let i = 0; i < 28; i++) {
-    const a = (TAU * i) / 28;
-    const tilt = i % 2 ? 0.05 : -0.05;
-    ring.beam(polar(4.45, 0.46, a - tilt), polar(4.45, 2.83, a + tilt), 0.31, m.alloy, 0.3);
+  if (version3) {
+    // The SpaceX B22 preflight photograph shows a bare silver dome, circular
+    // fin collars, a corrugated belt and narrow strips along the upper barrel.
+    const dome = Array.from({ length: 13 }, (_, j) => {
+      const arc = j * Math.PI / 24;
+      return [4.49 * Math.cos(arc), 67.55 + 1.97 * Math.sin(arc)];
+    });
+    const domeShell = shell(dome);
+    // Reparameterize the cap along its arc instead of stretching the last
+    // few millimetres of barrel texture over the whole centre of the dome.
+    const rowSize = domeShell.attributes.uv.count / dome.length;
+    for (let i = 0; i < domeShell.attributes.uv.count; i++) {
+      domeShell.attributes.uv.setY(i, .25 * Math.floor(i / rowSize) / (dome.length - 1));
+    }
+    f.part(domeShell, upperSkin);
+    domeShell.dispose();
+    for (const angle of finAngles) {
+      const orientation = new THREE.Quaternion().setFromUnitVectors(up, polar(1, 0, angle));
+      for (const [r, depth, radius, finish] of [
+        [4.48, .18, .72, m.rim], [4.6, .08, .6, m.black], [4.7, .14, .49, m.titanium],
+      ]) {
+        f.part(tube(32), finish, polar(r, hingeY, angle), orientation, vec(radius, depth, radius));
+      }
+      for (const side of [-1, 1]) {
+        const a = angle + side * .24;
+        f.beam(polar(4.46, 65.91, a), polar(4.55, 65.91, a), .27, m.rim, .27, true);
+        f.beam(polar(4.55, 65.91, a), polar(4.57, 65.91, a), .16, m.titanium, .16, true);
+      }
+    }
+    for (const a of [1.14, -2]) {
+      f.block(polar(4.54, 64.51, a), .6, 1.92, .28, m.alloy, a);
+      f.beam(polar(4.73, 45.85, a + .086), polar(4.73, 65.55, a + .086), .067, m.rim, .067, true);
+      for (let h = 46.43; h < 65.6; h += 1.85)
+        f.block(polar(4.64, h, a + .086), .19, .085, .33, m.titanium, a + .086);
+    }
+    for (const h of [44.52, 45.77, 65.84]) band(f, 4.516, h, .035, m.titanium);
+    for (let i = 0; i < 112; i++) {
+      const a = TAU * i / 112;
+      f.block(polar(4.53, 45.14, a), .077, 1.23, .082, m.rim, a);
+    }
+  } else {
+    f.part(
+      shell([
+        [4.48, 67.5],
+        [3.9, 68.05],
+        [2.65, 68.36],
+        [0.01, 68.55],
+      ]),
+      m.titanium,
+    );
   }
-  const hotRing = ring.build('hot-stage-ring');
+  const booster = f.build(version3 ? 'Super Heavy V3' : 'Super Heavy · Booster 12');
+  const ring = new Fabrication();
+  if (version3) {
+    // The continuous V pattern, slim upper rim and forked dark strips under
+    // the truss are also visible in the B19 close-up (NSF 06:00–06:12).
+    const bays = 20, pitch = TAU / bays;
+    const reducer = new THREE.CylinderGeometry(.11, .05, 1, 12);
+    ring.part(shell([[4.48, 2.96], [4.53, 2.96], [4.53, 3.25], [4.42, 3.25], [4.42, 2.96]]), m.alloy);
+    band(ring, 4.518, -.15, .09, m.rim);
+    for (let i = 0; i < bays; i++) {
+      const angle = pitch * i;
+      ring.block(polar(4.5, -.28, angle), .35, .35, .17, m.dark, angle);
+      for (const side of [-1, 1]) {
+        const foot = polar(4.52, -.17, angle + side * .012);
+        const tip = polar(4.46, 3.03, angle + side * (pitch / 2 - .009));
+        const neck = foot.clone().lerp(tip, .22);
+        const direction = new THREE.Quaternion().setFromUnitVectors(up, neck.clone().sub(foot).normalize());
+        ring.part(reducer, m.rim, foot.clone().lerp(neck, .5), direction, vec(1, foot.distanceTo(neck), 1));
+        ring.beam(neck, tip, .112, m.alloy, .112, true);
+        const a = angle + side * .032;
+        ring.block(polar(4.515, -.7, a), .063, .64, .07, m.dark, a);
+      }
+    }
+    reducer.dispose();
+  } else {
+    band(ring, 4.525, 0.33, 0.7, m.skin);
+    band(ring, 4.525, 2.93, 0.62, m.skin);
+    for (let i = 0; i < 28; i++) {
+      const a = (TAU * i) / 28;
+      const tilt = i % 2 ? 0.05 : -0.05;
+      ring.beam(polar(4.45, 0.46, a - tilt), polar(4.45, 2.83, a + tilt), 0.31, m.alloy, 0.3);
+    }
+  }
+  const hotRing = ring.build(version3 ? 'Integrated vented interstage' : 'hot-stage-ring');
   hotRing.position.y = 67.75;
   booster.add(hotRing);
   Object.defineProperty(booster.userData, 'hotRing', { value: hotRing });
-  for (const [i, angle] of [0.3, 1.86, 3.44, 5].entries()) {
+  for (const [i, angle] of finAngles.entries()) {
     const g = new Fabrication();
-    gridFin(g, m, angle);
-    const fin = jointAt(g.build('Grid fin ' + (i + 1)), polar(4.36, 64.95, angle));
+    gridFin(g, m, angle, version3, hingeY);
+    const fin = jointAt(g.build('Grid fin ' + (i + 1)), polar(4.36, hingeY, angle));
     booster.add(fin);
     fins.push({ part: fin, axis: polar(1, 0, angle) });
   }
-  booster.position.y = 17;
+  booster.position.y = mountHeight;
   return booster;
 }
 
 const shipProfile = [
-  [4.5, 0.25],
-  [4.5, 27.8],
+  [hullRadius, 0.25],
+  [hullRadius, 27.8],
   [4.49, 30.1],
   [4.44, 32.3],
   [4.32, 34.5],
@@ -431,67 +554,105 @@ const shipProfile = [
   [0.66, 48.86],
   [0.23, 49.66],
   [0.08, 49.91],
-  [0.0, 50],
+  [0, flight5.ship.heightM],
 ];
 
-function flap(f, m, polygon, angle, front) {
-  const positions = [],
-    normals = [],
-    uvs = [],
-    indices = [];
-  const point = (r, y, t) => polar(r, y, angle).add(vec(t * Math.cos(angle), 0, -t * Math.sin(angle)));
-  const coat = front ? m.skin : m.tiles;
-  // Convex planform, tapered leading edges, with a shallow central stiffener.
-  const centerR = polygon.reduce((s, p) => s + p[0], 0) / polygon.length;
-  const centerH = polygon.reduce((s, p) => s + p[1], 0) / polygon.length;
-  function triangle(a, b, c) {
-    const start = positions.length / 3;
-    const n = new THREE.Vector3()
-      .crossVectors(new THREE.Vector3().subVectors(b, a), new THREE.Vector3().subVectors(c, a))
-      .normalize();
-    for (const p of [a, b, c]) {
-      positions.push(p.x, p.y, p.z);
-      normals.push(n.x, n.y, n.z);
-      uvs.push(Math.hypot(p.x, p.z) / (front ? 14 : 1.6), p.y / (front ? 14.64 : 1.6));
+const tileEdge = 0.27, tileSpan = 3.02;
+// Ship 42 meets the V3 interstage rim at local Y=0. The original Flight 5
+// mesh starts slightly higher. Leave its profile and the cabin cutouts intact.
+const ship42Profile = [[hullRadius, 0], ...shipProfile.slice(1).filter(([, y]) => y <= 44.5)];
+
+// The front window and the opposite boarding door are actual hull openings:
+// a camera or crew member crossing one never passes through an opaque face.
+export function createShipHull(version3 = false) {
+  const bodyProfile = version3 ? ship42Profile : shipProfile;
+  function panel(start, span, sides, finish, opening) {
+    const profile = bodyProfile.slice();
+    for (const y of [opening.bottom, opening.top]) {
+      const i = profile.findIndex((row) => row[1] > y);
+      const [r0, h0] = profile[i - 1], [r1, h1] = profile[i];
+      profile.splice(i, 0, [THREE.MathUtils.lerp(r0, r1, (y - h0) / (h1 - h0)), y]);
     }
-    indices.push(start, start + 1, start + 2);
+    return shell(profile, start, span, sides, finish, opening);
   }
-  for (let i = 0; i < polygon.length; i++) {
-    const [r1, h1] = polygon[i],
-      [r2, h2] = polygon[(i + 1) % polygon.length];
-    const a = point(r1, h1, 0),
-      b = point(r2, h2, 0);
-    triangle(point(centerR, centerH, 0.31), b, a);
-    triangle(point(centerR, centerH, -0.31), a, b);
-    f.beam(a, b, 0.1, m.titanium, 0.14);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  f.part(geo, coat);
+  return {
+    steel: panel(tileEdge, TAU - tileSpan, 60, 'steel', cockpitWindow),
+    tiles: panel(tileEdge - tileSpan, tileSpan, 48, 'tiles', crewHatch),
+  };
 }
 
-function starshipModel(m, flapJoints) {
-  const f = new Fabrication();
-  const divide = 0.27,
-    tileSpan = 3.02;
-  const steelProfile = shipProfile.slice();
-  for (const h of [cockpitWindow.bottom, cockpitWindow.top]) {
-    const i = steelProfile.findIndex((p) => p[1] > h);
-    const [r0, h0] = steelProfile[i - 1], [r1, h1] = steelProfile[i];
-    steelProfile.splice(i, 0, [THREE.MathUtils.lerp(r0, r1, (h - h0) / (h1 - h0)), h]);
+// Both flaps on the vehicle present their tiled face to the same flow. The
+// opposite faces remain steel, including when the hinge starts to fold.
+function flap(f, m, polygon, angle) {
+  const tangent = vec(Math.cos(angle), 0, -Math.sin(angle));
+  const point = (r, y, t) => polar(r, y, angle).addScaledVector(tangent, t);
+  const edges = polygon.map(([r, y]) => point(r, y, 0));
+  const centre = edges.reduce((sum, p) => sum.add(p), vec(0, 0, 0)).divideScalar(edges.length);
+  const windward = polar(1, 0, tileEdge - tileSpan / 2);
+
+  for (const sign of [-1, 1]) {
+    const tiled = sign * tangent.dot(windward) > 0;
+    const ridge = centre.clone().addScaledVector(tangent, sign * 0.31);
+    const vertices = [], uvs = [], indices = [];
+    for (let i = 0; i < edges.length; i++) {
+      const a = edges[i], b = edges[(i + 1) % edges.length];
+      const start = vertices.length / 3;
+      for (const p of sign > 0 ? [ridge, b, a] : [ridge, a, b]) {
+        vertices.push(p.x, p.y, p.z);
+        uvs.push(Math.hypot(p.x, p.z) / (tiled ? 1.6 : 14), p.y / (tiled ? 1.6 : 14.64));
+      }
+      indices.push(start, start + 1, start + 2);
+    }
+    const face = new THREE.BufferGeometry();
+    face.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+    face.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    face.setIndex(indices);
+    face.computeVertexNormals();
+    f.part(face, tiled ? m.tiles : m.skin);
   }
-  f.part(shell(steelProfile, divide, TAU - tileSpan, 60, 'steel', true), m.skin);
-  f.part(shell(shipProfile, divide - tileSpan, tileSpan, 48, 'tiles'), m.tiles);
+  for (let i = 0; i < edges.length; i++) {
+    f.beam(edges[i], edges[(i + 1) % edges.length], 0.1, m.titanium, 0.14);
+  }
+}
+
+function starshipModel(m, flapJoints, version3) {
+  const f = new Fabrication();
+  const hull = createShipHull(version3);
+  if (version3) {
+    // The low-angle tower view sees the back wall inside the skirt. Reverse
+    // the winding there, keeping the centre open for the engine bells.
+    f.part(shell([[4.44, 3.2], [4.44, 0], [4.5, 0]]), m.dark);
+    // Ship 42's dark hood wraps around the rounded nose. Match each hull
+    // panel's angular sampling at the join to keep the silhouette continuous.
+    const shoulder = [ship42Profile.at(-1), [2.24, 45.1]];
+    const crown = [shoulder[1], [1.88, 46.1], [1.29, 47.65], [0.8, 48.86],
+      [0.46, 49.66], [0.34, 49.84], [0.21, 49.95], [0, 50]];
+    for (const [start, span, segments, opening] of [
+      [tileEdge, TAU - tileSpan, 60, cockpitWindow],
+      [tileEdge - tileSpan, tileSpan, 48, crewHatch],
+    ]) {
+      f.part(shell(shoulder, start, span, segments, 'tiles', opening), m.black);
+      f.part(shell(crown, start, span, segments, 'tiles', opening), m.tiles);
+    }
+  }
+  f.part(hull.steel, m.skin);
+  f.part(hull.tiles, m.tiles);
   f.cylinder(vec(0, 3.16, 0), 4.43, 0.14, m.black, 64);
   for (let i = 0; i < 3; i++) {
     const a = (TAU * i) / 3;
     nozzle(f, m, 1.1, 2.79, polar(2.8, 0.31, a));
     nozzle(f, m, 0.61, 2.35, polar(0.94, 0.75, a + Math.PI / 3));
   }
-  const lower = [
+  // Ship 42 in profile and in the post-catch road footage. The sweep and
+  // offsets are visual estimates. Heights are local to the unscaled mesh.
+  const lower = version3 ? [
+    [4.32, 0.63],
+    [7.84, 0.51],
+    [7.89, 5.92],
+    [7.66, 7.59],
+    [5.17, 13.27],
+    [4.32, 14.33],
+  ] : [
     [4.28, 1.05],
     [8.53, 0.52],
     [8.55, 3.74],
@@ -499,7 +660,14 @@ function starshipModel(m, flapJoints) {
     [5.55, 11.9],
     [4.3, 14.6],
   ];
-  const upper = [
+  const upper = version3 ? [
+    [3.51, 39.97],
+    [6.17, 39.09],
+    [6.05, 40.41],
+    [5.66, 41.19],
+    [2.49, 45.79],
+    [1.66, 46.49],
+  ] : [
     [4.18, 34.55],
     [6.73, 34.2],
     [6.66, 35.85],
@@ -507,47 +675,118 @@ function starshipModel(m, flapJoints) {
     [3.44, 42.72],
     [3.05, 44.14],
   ];
-  for (const a of [Math.PI * 0.54, Math.PI * 1.54]) {
+  for (const a of [tileEdge, tileEdge - tileSpan + TAU]) {
     for (const [blade, isForward] of [
       [lower, false],
       [upper, true],
     ]) {
       const panel = new Fabrication();
-      flap(panel, m, blade, a, a < Math.PI);
-      const hinge = polar(isForward ? 4.29 : 4.4, isForward ? 34.68 : 1.16, a);
-      const axis = polar(isForward ? -1.17 : 0, isForward ? 8.1 : 1, a).normalize();
+      // V3 carries the narrower forward flaps farther around the leeward side.
+      const swept = isForward && version3;
+      const finAngle = swept ? a + (a < Math.PI ? 0.34 : -0.34) : a;
+      const finish = version3 ? { ...m, skin: isForward ? m.titanium : m.dark, titanium: m.black } : m;
+      flap(panel, finish, blade, finAngle);
+      const hinge = swept
+        ? polar(...blade[0], finAngle)
+        : polar(isForward ? 4.29 : 4.4, isForward ? 34.68 : 1.16, finAngle);
+      const axis = swept
+        ? polar(...blade.at(-1), finAngle).sub(hinge).normalize()
+        : polar(isForward ? -1.17 : 0, isForward ? 8.1 : 1, finAngle).normalize();
+      if (version3) {
+        // The root fairing stays against the hull as the darker blade turns.
+        const root = swept
+          ? [[3.72, 39.46], [3.46, 40.8], [3.02, 42.7], [2.47, 44.5], [1.71, 46.49]]
+          : [[4.48, 0.63], [4.48, 12.96], [4.39, 14.62]];
+        for (let i = 1; i < root.length; i++) {
+          const p = polar(...root[i - 1], finAngle);
+          const q = polar(...root[i], finAngle);
+          const radius = swept ? 0.24 : 0.33;
+          f.beam(p, q, radius, m.dark, radius, true);
+        }
+        for (let i = 2; i < blade.length; i++) {
+          panel.beam(polar(...blade[i - 1], finAngle), polar(...blade[i], finAngle), 0.11, m.black, 0.11, true);
+        }
+      }
       const part = jointAt(
         panel.build((isForward ? 'Forward' : 'Aft') + ' flap ' + (a < Math.PI ? 'A' : 'B')),
         hinge,
       );
       flapJoints.push({ part, axis, isForward, sign: a < Math.PI ? 1 : -1 });
     }
+    if (version3) continue;
     f.beam(polar(4.4, 1.55, a), polar(4.4, 13.35, a), 0.47, m.titanium, 0.47, true);
     f.beam(polar(4.26, 35.1, a), polar(3.18, 42.65, a), 0.31, m.dark, 0.31, true);
     for (const h of [2.4, 5.9, 10.8]) f.block(polar(4.66, h, a), 0.83, 0.46, 0.51, m.dark, a);
   }
-  flag(f, m, 0.86, 22.05);
-  for (const h of [4.1, 11.5, 24.9, 28.3]) {
+  if (!version3) flag(f, m, 0.86, 22.05);
+  for (const h of version3 ? [4.1, 20.48, 29.12] : [4.1, 11.5, 24.9, 28.3]) {
     const geometry = shell(
       [
         [4.515, h],
         [4.515, h + 0.075],
       ],
-      divide,
+      tileEdge,
       TAU - tileSpan,
       50,
     );
     f.part(geometry, m.titanium);
   }
-  // Several access panels and the external raceway are visible on the leeward side.
-  f.block(polar(4.49, 15.0, 1.31), 0.42, 24.0, 0.22, m.alloy, 1.31);
-  for (let i = 0; i < 5; i++) {
-    const a = 0.65 + i * 0.09;
-    f.block(polar(4.512, 28.55, a), 0.22, 0.48, 0.057, m.dark, a);
+  if (version3) {
+    // Visible longitudinal strips flank the dispenser. The exact panel
+    // spacing and surface details below are illustrative.
+    for (const a of [1.53, 2.51]) {
+      f.block(polar(4.505, 17.01, a), 0.44, 26.4, 0.14, m.titanium, a);
+      f.block(polar(4.563, 17.01, a), 0.34, 26.4, 0.12, m.alloy, a);
+      for (const h of [3.86, 6.4, 11.8, 17.2, 22.6, 28, 30.17]) {
+        f.block(polar(4.596, h, a), 0.38, 0.06, 0.095, m.rim, a);
+      }
+    }
+    // Dark patches on the upper barrel and the front shoulder. No internal
+    // structure or function is inferred from the telephoto footage.
+    for (const a of [1.17, 2.71]) {
+      f.beam(polar(4.46, 30.63, a), polar(4.56, 30.63, a), 0.28, m.rim, 0.28, true);
+      f.beam(polar(4.55, 30.63, a), polar(4.58, 30.63, a), 0.22, m.black, 0.22, true);
+      f.block(polar(3.83, 38.55, a), 0.67, 0.63, 0.17, m.dark, a);
+    }
+    // Wrap the painted "42" strokes flush to the skin above the concept glazing.
+    for (const line of [
+      [[-0.17, 0.31], [-0.5, -0.08], [-0.05, -0.08]],
+      [[-0.17, 0.31], [-0.17, -0.31]],
+      [[0.06, 0.2], [0.14, 0.31], [0.38, 0.31], [0.46, 0.21], [0.46, 0.09],
+        [0.06, -0.22], [0.06, -0.31], [0.5, -0.31]],
+    ]) {
+      for (let i = 1; i < line.length; i++) {
+        const [x, y] = line[i - 1], [u, v] = line[i];
+        const stroke = new THREE.PlaneGeometry(0.075, Math.hypot(u - x, v - y) + 0.04);
+        stroke.rotateZ(-Math.atan2(u - x, v - y)).translate((x + u) / 2, (y + v) / 2, 0);
+        const vertices = stroke.attributes.position;
+        for (let j = 0; j < vertices.count; j++) {
+          const h = vertices.getY(j);
+          const p = polar(4.065 - 0.14 * h, 37.1 + h, 0.66 + vertices.getX(j) / 4.06);
+          vertices.setXYZ(j, p.x, p.y, p.z);
+        }
+        stroke.computeVertexNormals();
+        f.part(stroke, m.frost);
+      }
+    }
+    // Keep the underside level with the tower's upper rail in the catch view.
+    for (const side of [-1, 1]) {
+      f.block(vec(0, padTwo.shipContact + 0.38, side * 4.14), 1.12, 0.64, 0.82, m.dark);
+      f.block(vec(0, padTwo.shipContact + 0.12, side * 4.88), 0.95, 0.24, 0.91, m.rim);
+    }
+    // Follow the curvature of the steel skin around the horizontal dark slot.
+    f.part(shell([[4.53, 29.48], [4.53, 30.12]], 1.71, 0.68, 20), m.rim);
+    f.part(shell([[4.55, 29.59], [4.55, 30.01]], 1.73, 0.64, 20), m.black);
+  } else {
+    f.block(polar(4.49, 15.0, 1.31), 0.42, 24.0, 0.22, m.alloy, 1.31);
+    for (let i = 0; i < 5; i++) {
+      const a = 0.65 + i * 0.09;
+      f.block(polar(4.512, 28.55, a), 0.22, 0.48, 0.057, m.dark, a);
+    }
   }
-  const ship = f.build('Starship · Ship 30');
+  const ship = f.build(version3 ? 'Starship V3' : 'Starship · Ship 30');
   for (const joint of flapJoints) ship.add(joint.part);
-  ship.position.y = 88;
+  ship.position.y = mountHeight + flight5.booster.heightM;
   return ship;
 }
 
@@ -617,7 +856,36 @@ function mount(f, m) {
 const towerX = -19.0;
 const halfTower = 5.3;
 
-function tower(f, m) {
+// Visible hoist sheaves and carriage guide wheels. The rope runs and wheel
+// dimensions are a visual reconstruction of the launch-tower mechanisms.
+function carriageHoist(f, m, side) {
+  const x = towerX + 6.23, z = side * 3.68;
+  const upper = 140.82, lower = 90.74, radius = 0.73;
+  const wheelRim = new THREE.TorusGeometry(radius, 0.067, 6, 24);
+  for (const y of [upper, lower]) {
+    for (const offset of [-0.15, 0.15]) f.part(wheelRim, m.rim, vec(x, y, z + offset));
+    for (let i = 0; i < 4; i++) {
+      const dx = radius * Math.cos(i * Math.PI / 4);
+      const dy = radius * Math.sin(i * Math.PI / 4);
+      f.beam(vec(x - dx, y - dy, z), vec(x + dx, y + dy, z), 0.10, m.titanium, 0.16);
+    }
+    f.beam(vec(x, y, z - 0.45), vec(x, y, z + 0.45), 0.19, m.deck, 0.19, true);
+    for (const offset of [-0.32, 0.32]) {
+      f.beam(vec(x - 0.45, y - 1.46, z + offset), vec(x, y, z + offset), 0.18, m.frame);
+    }
+  }
+  wheelRim.dispose();
+  for (const dx of [-radius, radius]) {
+    f.cylinder(vec(x + dx, (upper + lower) / 2, z), 0.045, upper - lower, m.dark, 8);
+  }
+  for (const y of [83.24, 89.73]) {
+    const cx = towerX + 6.43, cz = side * 4.50;
+    f.beam(vec(cx, y, cz - 0.29), vec(cx, y, cz + 0.29), 0.34, m.titanium, 0.34, true);
+    f.beam(vec(cx, y, cz - 0.41), vec(cx, y, cz + 0.41), 0.13, m.rim, 0.13, true);
+  }
+}
+
+function tower(f, m, tip) {
   const corners = [
     [-1, -1],
     [1, -1],
@@ -686,11 +954,6 @@ function tower(f, m) {
     }
     f.block(vec(towerX - 0.92, baseY + bay * 0.5, toZ), 2.64, 0.16, 1.16, m.deck);
   }
-  for (const z of [-4.04, 4.04]) {
-    for (let i = 0; i < 3; i++) {
-      f.cylinder(vec(towerX + 5.98, 113.94, z + i * 0.23), 0.051, 48.54, m.titanium, 6);
-    }
-  }
   // Rear utility risers and exposed couplings.
   for (let i = 0; i < 6; i++) {
     const x = towerX - 3.55 + i * 1.03;
@@ -721,21 +984,15 @@ function tower(f, m) {
     const next = (i + 1) % 4;
     handrail(f, at(i, 139.66), at(next, 139.66), m, true);
   }
-  const mast = vec(towerX - 3.7, 142.07, -1.6);
-  f.beam(mast, mast.clone().add(vec(0, 5.95, 0)), 0.12, m.conduit, 0.12, true);
-  f.beam(
-    mast.clone().add(vec(0, 5.25, 0)),
-    mast.clone().add(vec(0, 9.02, 0)),
-    0.056,
-    m.rim,
-    0.056,
-    true,
-  );
+  const mast = (y) => vec(towerX - 3.7, y, -1.6);
+  f.beam(mast(142.07), mast(tip - 1.7), 0.12, m.conduit, 0.12, true);
+  f.beam(mast(tip - 1.7), mast(tip - 0.14), 0.056, m.rim, 0.056, true);
   for (const z of [-4.45, 4.45]) f.cylinder(vec(towerX + 4.9, 142.46, z), 0.18, 0.4, m.red, 8);
-  f.cylinder(vec(towerX - 3.7, 151.15, -1.6), 0.14, 0.27, m.red, 8);
+  f.cylinder(mast(tip - 0.135), 0.14, 0.27, m.red, 8);
   // The carriage rides the vertical rails on the vehicle-facing side.
   f.block(vec(towerX + 5.82, 86.47, 0), 2.05, 7.08, 10.92, m.deck);
   for (const side of [-1, 1]) {
+    carriageHoist(f, m, side);
     f.block(vec(towerX + 6.53, 86.56, side * 4.8), 1.38, 8.02, 1.18, m.frame);
     f.cylinder(vec(towerX + 6.58, 86.96, side * 4.92), 0.79, 6.69, m.titanium, 12);
     f.beam(vec(towerX + 6.5, 87.03, side * 4.8), vec(towerX + 6.5, 82.92, -side * 4.8), 0.48, m.brace);
@@ -802,36 +1059,43 @@ function catchArm(m, side) {
   return arm;
 }
 
-export function createHardware() {
-  const m = finishes();
+function createPadOne(m, towerHeight = flight5.tower.heightM) {
   const fixed = new Fabrication();
   mount(fixed, m);
-  tower(fixed, m);
+  tower(fixed, m, towerHeight);
   const pad = fixed.build('Orbital Launch Mount and integration tower');
   const arms = [-1, 1].map((side) => ({ side, arm: catchArm(m, side) }));
-  pad.add(...arms.map((item) => item.arm));
+  const umbilical = quickDisconnect(m);
+  pad.add(...arms.map((item) => item.arm), umbilical);
+  return { pad, arms, umbilical };
+}
+
+export function createHardware({ version3 = false, towerHeight } = {}) {
+  const m = finishes();
+  const { pad, arms, umbilical } = version3
+    ? createPadTwo(Fabrication, handrail, m, towerHeight)
+    : createPadOne(m, towerHeight);
+  if (version3) createTankFarm(pad, true);
   const setArms = (fraction) => {
     const openness = THREE.MathUtils.clamp(fraction, 0, 1);
-    for (const { arm, side } of arms) arm.rotation.y = -side * openness * 0.68;
+    for (const { arm, side } of arms) arm.rotation.y = -side * openness * (version3 ? 0.62 : 0.68);
   };
-  const umbilical = quickDisconnect(m);
-  pad.add(umbilical);
   const fins = [],
     flaps = [];
-  const booster = boosterModel(m, fins),
-    ship = starshipModel(m, flaps);
+  const booster = boosterModel(m, fins, version3),
+    ship = starshipModel(m, flaps, version3);
   const cockpit = createCockpit(shipProfile, new Fabrication());
   ship.add(cockpit.group);
   const ease = THREE.MathUtils.smoothstep;
   // Staged visual poses keep the same orientation after a pause, jump, or reverse seek.
-  function setFlightPose(t) {
+  function setFlightPose(t, state) {
     umbilical.rotation.y = 1.13 * ease(t, -2.4, 0);
-    const descent = ease(t, 224, 268) * (1 - ease(t, 406, 416));
+    const descent = state?.finActivity ?? ease(t, 224, 268) * (1 - ease(t, 406, 416));
     fins.forEach(({ part, axis }, index) => {
       const turn = 0.35 + 0.16 * Math.sin(t * 0.063 + index * 1.4);
       part.quaternion.setFromAxisAngle(axis, descent * turn * (index % 2 ? 1 : -1));
     });
-    const entry = ease(t, 2790, 2960) * (1 - ease(t, 3915, 3929));
+    const entry = state?.flapActivity ?? ease(t, 2790, 2960) * (1 - ease(t, 3915, 3929));
     for (const { part, axis, isForward, sign } of flaps) {
       const flex = isForward ? 0.48 + 0.12 * Math.sin(t * 0.032) : 0.72 + 0.15 * Math.sin(t * 0.027);
       part.quaternion.setFromAxisAngle(axis, sign * entry * flex);

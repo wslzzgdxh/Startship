@@ -1,0 +1,9 @@
+# 第五次试飞的海岸与大气
+
+博卡奇卡附近的云采用 2024 年 10 月 13 日 GOES-16 ABI 对美国本土的两次扫描，中点约为 12:22:36 和 12:32:36 UTC。发射时刻为 12:25 UTC。卫星云掩膜提供云检测置信度，红外反演提供云顶高度。掩膜的星下点标称分辨率为 2 千米，所用 CONUS 云顶栅格为 10 千米。两者重投影到 0.02° 经纬网，范围为西经 100° 至 92°、北纬 23° 至 30°。[NOAA GOES-R 产品说明](https://www.ncei.noaa.gov/products/goes-terrestrial-weather-abi-glm) · [第一时相云掩膜](https://noaa-goes16.s3.amazonaws.com/ABI-L2-ACMC/2024/287/12/OR_ABI-L2-ACMC-M6_G16_s20242871221176_e20242871223549_c20242871224445.nc) · [第一时相云顶](https://noaa-goes16.s3.amazonaws.com/ABI-L2-ACHAC/2024/287/12/OR_ABI-L2-ACHAC-M6_G16_s20242871221176_e20242871223549_c20242871226019.nc) · [第二时相云掩膜](https://noaa-goes16.s3.amazonaws.com/ABI-L2-ACMC/2024/287/12/OR_ABI-L2-ACMC-M6_G16_s20242871231176_e20242871233549_c20242871234486.nc) · [第二时相云顶](https://noaa-goes16.s3.amazonaws.com/ABI-L2-ACHAC/2024/287/12/OR_ABI-L2-ACHAC-M6_G16_s20242871231176_e20242871233549_c20242871236311.nc)
+
+离线纹理 `boca-clouds.png` 并排存放两个 400 × 350 的时相。红通道编码通过质量筛选的云检测置信度，绿通道以 65 米为单位编码云顶高度。掩膜保留有效的“可能有云”“有云”像元。高度保留质量码为 0 或 1 的正值，有掩膜但缺少高度的区域可借用相距至多两个粗像元的有效反演。两个时相在飞行时间上加权过渡。云底、云内小尺度形态和透光率按视觉模型估计。箭下位置沿估算航迹移动，云随观察位置产生视差。发射台本身在这两个掩膜中均为晴空。
+
+云场局部用 NASA Blue Marble 无云地表作底色。回放在 64 至 110 千米的视距范围和 38 至 62 千米的相机高度范围，逐步切换到沿线当天 VIIRS 合成与既有地球图层。近场水面依据 Texas GIO 发布的 USDA 2022 年 NAIP 四波段航拍，用绿色和近红外的归一化差值识别水面，远海延伸至影像边界。USGS 3DEP 地形三角面提供自然比例的坡向与晨光明暗，潮汐泥滩、水色及地面设施对应各自的数据年份。[NASA Blue Marble](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-map/) · [Texas GIO 四波段航拍](https://imagery.geographic.texas.gov/server/rest/services/NAIP/NAIP22_NCCIR_60cm/ImageServer) · [本地地形范围与基准](boca-chica-terrain.md)
+
+高空大气边缘按视线切点与球面之间的高度着色，近地与高空视图连续衔接，晨昏交界处可见暖色薄层。再入辉光随回放的公开高度、速度样点及再入时段改变。可见光散射、云微物理与防热瓦温度均未逐项求解。[NASA 空间站地球边缘照片](https://science.nasa.gov/earth/earth-observatory/smoke-in-the-stratosphere-148276/) · [NASA 航天器再入说明](https://www.nasa.gov/aeronautics/aeronautics-stem/bga/spacecraft-re-entry/)

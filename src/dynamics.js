@@ -1,33 +1,18 @@
+import { airDensity } from './standard-atmosphere.js';
+import { flight5 } from './flight5-spec.js';
+
 // Flight 5 exhibit assumptions. Tank loads are representative of the early
 // vehicle configuration. Dry masses and firing rates are illustrative. A lit
 // engine contributes a constant equivalent flow, including during hot staging.
 // Rates represent total liquid oxygen + methane in metric tonnes per second.
 const bodies = {
-  booster: { load: 3400, dry: 230, length: 71, flow: 0.53 },
-  ship: { load: 1200, dry: 110, length: 50, flow: 0.55 },
+  booster: { load: flight5.booster.propellantCapacityT, dry: 230, length: flight5.booster.heightM, flow: 0.53 },
+  ship: { load: flight5.ship.propellantCapacityT, dry: 110, length: flight5.ship.heightM, flow: 0.55 },
 };
-const diameter = 9; // metres
+const diameter = flight5.diameterM;
 const frontalArea = Math.PI * (diameter / 2) ** 2;
 const dragCoefficient = 0.45;
 const step = 0.25; // simulated seconds, independent of render rate
-
-// U.S. Standard Atmosphere 1976, geometric altitude (km) and density (kg/m³).
-// Rounded samples span the mission's full height range, including reentry.
-// https://ntrs.nasa.gov/citations/19770009539
-const logDensity = [
-  [0, 1.225], [5, 0.7364], [10, 0.4135], [15, 0.1948], [20, 0.08891],
-  [30, 0.01841], [40, 0.003996], [50, 0.001027], [60, 3.097e-4], [70, 8.283e-5],
-  [80, 1.846e-5], [90, 3.44e-6], [100, 5.604e-7], [110, 9.674e-8], [120, 2.220e-8],
-  [140, 3.831e-9], [160, 1.234e-9], [180, 5.194e-10], [200, 2.541e-10], [220, 1.367e-10],
-].map(([km, density]) => [km, Math.log(density)]);
-
-function airDensity(altitudeKm) {
-  const h = Math.max(0, altitudeKm);
-  const i = logDensity.findIndex(([km]) => km > h);
-  const upper = i < 0 ? logDensity.length - 1 : i;
-  const [lo, logLo] = logDensity[upper - 1], [hi, logHi] = logDensity[upper];
-  return Math.exp(logLo + (logHi - logLo) * (h - lo) / (hi - lo));
-}
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, u) => a + u * (b - a);

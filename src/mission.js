@@ -1,6 +1,7 @@
 import { lookupWebcast, webcastSource } from './webcast.js';
 import { createAirState } from './air-state.js';
 import { createReplayDynamics } from './dynamics.js';
+import { flight5 } from './flight5-spec.js';
 
 // Integrated Flight Test 5, October 13, 2024.
 // Mission elapsed time is in seconds. Intermediate cue times are approximate.
@@ -20,6 +21,16 @@ export const sources = [
     title: 'SpaceX · Flight 5 任务影像',
     url: 'https://www.youtube.com/watch?v=hI9HQfCAw64',
     note: '发射台、机体外观、级间分离与回收动作的影像参考。',
+  },
+  {
+    title: 'SpaceX · 试飞当天的星舰规格',
+    url: 'https://web.archive.org/web/20241013044835/https://www.spacex.com/vehicles/starship/',
+    note: '2024 年 10 月 13 日网页存档。整箭高 121 m、直径 9 m，一级和二级分别高 71 m 和 50 m。表中推进剂数值为设计容量。',
+  },
+  {
+    title: 'SpaceX · Starbase 发射回收塔',
+    url: 'https://web.archive.org/web/20240915215154/https://www.spacex.com/vehicles/starship/assets/media/Starbase%20Overview.pdf#page=2',
+    note: '2024 年现场介绍第 2 页给出约 480 英尺（146 米）的塔高，并说明堆叠、发射与捕获用途。绳轮、车架和导轨按外观重建。',
   },
   {
     title: 'SpaceX · 助推器进塔连续镜头',
@@ -201,7 +212,8 @@ const boosterPose = [
 ];
 
 function shipJoint([x, y, z, angle]) {
-  return [x - 71 * Math.sin(angle), y + 71 * Math.cos(angle), z, angle];
+  const jointHeight = flight5.booster.heightM;
+  return [x - jointHeight * Math.sin(angle), y + jointHeight * Math.cos(angle), z, angle];
 }
 
 const shipPose = [

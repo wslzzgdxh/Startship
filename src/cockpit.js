@@ -1,9 +1,14 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { crewDeckAzimuth } from './flight5-spec.js';
+import { createCrewMember } from './iva-crew.js';
+import { createAccess } from './crew-access.js';
+import { createCabinEquipment } from './cabin-equipment.js';
+import { pilotPose, BOARDING_DURATION, progress } from './boarding.js';
 
 const centreY = 34.45;
-export const cockpitWindow = { half: 2, azimuth: 0.88, bottom: centreY - 2, top: centreY + 2 };
+export const cockpitWindow = { half: 2, azimuth: crewDeckAzimuth, bottom: centreY - 2, top: centreY + 2 };
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
 
 function finish(color, metalness = 0.1, roughness = 0.55, glow = 0.12) {
@@ -98,7 +103,7 @@ function instrument(kind) {
       text(print(state.shipAlt), 22, 175, 63);
       text('km', 26, 207, 21, teal);
       stroke(278, 77, 278, 211, '#3c535b', 2);
-      text('VELOCITY', 309, 104, 22, soft);
+      text(state.estimatedSpeed ? 'AVG ECEF SPEED · EST' : 'VELOCITY', 309, 104, 22, soft);
       text(print(state.shipSpeed), 305, 175, 59);
       text('km/h', 309, 207, 21, teal);
       stroke(22, 234, 618, 234, '#486069', 2);
@@ -151,7 +156,6 @@ export function createCockpit(profile, f) {
   const rubber = finish(0x182329, 0.04, 0.8);
   const alloy = finish(0x929f9d, 0.65, 0.28);
   const cloth = finish(0x566769, 0.02, 0.94);
-  const belt = finish(0xba7951, 0.09, 0.85);
   const seam = finish(0x747c7d, 0.25, 0.73);
   const glazingEdge = finish(0x73aaa9, 0.38, 0.18);
   const strip = new THREE.MeshBasicMaterial({ color: 0xffefd1, toneMapped: false });
@@ -234,7 +238,14 @@ export function createCockpit(profile, f) {
   // Side liners, floor, and overhead all stay inside the sloping outer shell.
   b(0, -1.94, 0.82, 4.22, 0.14, 5.2, slate);
   b(0, 1.95, 0.82, 4.18, 0.14, 5.2, pearl);
-  b(0, 0, -1.8, 4.18, 3.91, 0.14, pearl);
+  // Raised flight deck, reached by the vestibule stairs. Leave a real doorway
+  // in the aft bulkhead so the moving crew member passes through into the cabin.
+  b(0, -1.3, .82, 4.01, .16, 5.2, slate);
+  for (const side of [-1, 1]) {
+    b(side*1.45, 0, -1.8, 1.28, 3.91, .14, pearl);
+    for (let i=0;i<16;i++) b(side*1.52,-1.211,-1.62+i*.262,.73,.018,.026,seam);
+  }
+  b(0, 1.44, -1.8, 1.67, 1.02, .14, pearl);
   for (const side of [-1, 1]) {
     b(side * 2.06, 0, 0.82, 0.14, 3.9, 5.21, seam);
     b(side * 1.95, 0.92, 0.8, 0.12, 0.065, 4.91, slate);
@@ -258,13 +269,12 @@ export function createCockpit(profile, f) {
     for (const z of [-0.57, 0.71]) b(side * 1.88, -0.02, z, 0.21, 0.064, 0.068, alloy);
     for (let i = 0; i < 4; i++) b(side * 1.45, -1.855, i * 0.92 - 1, 0.67, 0.02, 0.031, alloy);
   }
-  // A sealed rear pressure hatch reads from the exterior as well as from a seat.
-  rounded(0, -0.04, -1.69, 1.48, 2.85, 0.16, alloy);
-  rounded(0, -0.04, -1.61, 1.38, 2.75, 0.11, rubber);
-  rounded(0, -0.04, -1.55, 1.3, 2.68, 0.15, pearl);
-  rounded(0, 0.61, -1.46, 0.56, 0.39, 0.057, slate);
-  rounded(0, 0.61, -1.43, 0.46, 0.29, 0.028, black);
-  b(0.43, -0.09, -1.45, 0.19, 0.052, 0.07, alloy);
+  for(const side of [-1,1]) {
+    rounded(side*.815,-.14,-1.711,.075,2.2,.13,alloy);
+    rounded(side*.81,-.175,-1.626,.054,2.10,.058,rubber);
+  }
+  const access = createAccess(group, centreY, hullDepth, { pearl, slate, black, seam, alloy, strip, rubber });
+  const updateCabinEquipment = createCabinEquipment(group);
   for (const x of [-1.35, 1.35]) {
     rounded(x, 0.63, -1.66, 0.73, 1.23, 0.21, slate);
     rounded(x, 0.63, -1.54, 0.62, 1.13, 0.1, seam);
@@ -277,25 +287,40 @@ export function createCockpit(profile, f) {
     { x: -0.78, z: 0.02, instrument: 'data' },
   ];
   const displays = [];
+  const suitLines = [];
   const cube = new THREE.BoxGeometry();
   for (const st of stations) {
     const { x, z } = st;
     // Keep harnesses and the seat back behind the eye, including at wide FOV.
-    rounded(x, -1.46, z, 0.57, 0.78, 0.57, black);
-    b(x, -0.92, z, 0.76, 0.14, 0.68, alloy);
-    rounded(x, -0.79, z + 0.04, 0.76, 0.24, 0.73, cloth);
-    rounded(x, -0.25, z - 0.39, 0.89, 1.38, 0.21, black, -0.12);
-    rounded(x, -0.25, z - 0.28, 0.73, 1.25, 0.19, cloth, -0.12);
-    rounded(x, 0.49, z - 0.405, 0.55, 0.36, 0.27, cloth);
+    rounded(x, -1.07, z, 0.43, 0.30, 0.46, black);
+    b(x, -0.92, z, 0.62, 0.14, 0.58, alloy);
+    rounded(x, -0.79, z + 0.04, 0.63, 0.24, 0.63, cloth);
+    rounded(x, -0.28, z - 0.33, 0.71, 1.02, 0.18, black, -0.12);
+    rounded(x, -0.27, z - 0.24, 0.63, 0.96, 0.16, cloth, -0.12);
+    rounded(x, 0.20, z - 0.29, 0.42, 0.28, 0.18, cloth);
     for (const s of [-1, 1]) {
-      rounded(x + s * 0.333, -0.27, z - 0.19, 0.16, 1.04, 0.235, cloth, -0.12);
-      rounded(x + s * 0.235, 0.48, z - 0.34, 0.105, 0.29, 0.25, black);
-      f.beam(v(x + s * 0.23, 0.27, z - 0.235), v(x + s * 0.071, -0.52, z - 0.11), 0.07, belt, 0.035);
-      f.beam(v(x + s * 0.071, -0.52, z - 0.11), v(x + s * 0.325, -0.72, z + 0.0), 0.068, belt, 0.035);
-      rounded(x + s * 0.46, -0.62, z + 0.055, 0.12, 0.12, 0.6, black);
-      b(x + s * 0.46, -0.81, z - 0.1, 0.07, 0.32, 0.08, alloy);
+      rounded(x + s * 0.281, -0.29, z - 0.145, 0.108, .78, 0.16, cloth, -0.12);
+      rounded(x + s * 0.183, 0.205, z - 0.21, 0.077, 0.19, 0.16, black);
+      rounded(x + s * 0.355, -0.62, z + 0.055, 0.09, 0.10, 0.48, black);
+      b(x + s * 0.355, -0.81, z - 0.1, 0.07, 0.32, 0.08, alloy);
     }
-    rounded(x, -0.53, z - 0.076, 0.16, 0.097, 0.042, alloy);
+    for (const s of [-1, 1]) {
+      rounded(x + s * .11, -1.154, z + .44, .19, .065, .34, rubber);
+      for (let j = 0; j < 4; j++) b(x + s * .11, -1.12, z + .37 + j * .051, .141, .012, .013, seam);
+    }
+    const suitLine = new THREE.Group();
+    suitLine.position.set(x + .34, -.86, z - .084);
+    const hosePath = new THREE.CatmullRomCurve3([
+      v(0, 0, 0), v(-.013,-.052,.076), v(-.042,.046,.235), v(-.052,.17,.28), v(-.103,.222,.212), v(-.132,.222,.212),
+    ]);
+    const hose = new THREE.Mesh(new THREE.TubeGeometry(hosePath, 24, .018, 8, false), black);
+    suitLine.add(hose);
+    const fitting = new THREE.Mesh(new THREE.CylinderGeometry(.025, .025, .037, 12), alloy);
+    fitting.position.copy(hosePath.getPoint(1));
+    fitting.rotation.z = Math.PI / 2;
+    suitLine.add(fitting);
+    group.add(suitLine);
+    suitLines.push(suitLine);
     const panelZ = 2.0;
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.63, Math.PI, 0, 'YXZ'));
     const bezel = v(x, -0.68, panelZ);
@@ -323,6 +348,8 @@ export function createCockpit(profile, f) {
       f.part(cube, i === 0 ? status : slate, key, q, v(0.1, 0.025, 0.014));
     }
     const gripX = x + Math.sign(x) * 0.66;
+    rounded(gripX, -1.028, 1.06, .114, .397, .128, slate);
+    b(gripX, -1.203, 1.06, .19, .035, .225, black);
     f.beam(v(gripX, -0.83, 1.06), v(gripX, -0.59, 0.99), 0.08, rubber, 0.1, true);
     b(gripX, -0.57, 0.99, 0.105, 0.1, 0.12, black);
   }
@@ -334,6 +361,32 @@ export function createCockpit(profile, f) {
   const downlight = new THREE.PointLight(0xffe7c5, 9, 6, 2);
   downlight.position.set(-0.49, 1.64, 1.08);
   group.add(downlight);
+
+  const commander = createCrewMember('commander');
+  const pilot = createCrewMember('pilot');
+  const suitedCrew = new THREE.Group();
+  suitedCrew.add(commander.root, pilot.root);
+  const crewDetail = new THREE.LOD();
+  crewDetail.addLevel(suitedCrew, 0);
+  crewDetail.addLevel(new THREE.Group(), 95, .1);
+  group.add(crewDetail);
+  const seated = pilotPose(BOARDING_DURATION);
+  commander.pose({ ...seated, x: .78, z: .36 });
+  let lastBoardingSeconds;
+  function setBoarding(seconds = null, activeSeat = null) {
+    if (seconds !== lastBoardingSeconds) {
+      const rehearsal = Number.isFinite(seconds);
+      const pose = rehearsal ? pilotPose(seconds) : seated;
+      pilot.pose(pose);
+      access.set(pose.hatch, rehearsal);
+      updateCabinEquipment(pose, rehearsal);
+      suitLines[1].scale.setScalar(.28 + .72 * pose.connected);
+      lastBoardingSeconds = seconds;
+    }
+    commander.head.visible = activeSeat !== 'commander';
+    pilot.head.visible = activeSeat !== 'pilot';
+  }
+  setBoarding();
 
   group.updateMatrix();
   const rotation = new THREE.Quaternion();
@@ -348,10 +401,29 @@ export function createCockpit(profile, f) {
   return {
     group,
     seats: {
-      commander: view(0.78, 0.17, 0.4, 0.5, -0.23, 3.62),
-      pilot: view(-0.78, 0.22, 0.02, -0.46, -0.22, 3.62),
+      commander: view(0.78, 0.13, 0.39, 0.5, -0.23, 3.62),
+      pilot: view(-0.78, 0.13, 0.01, -0.46, -0.22, 3.62),
     },
     exterior: view(0.82, 0.16, 12, 0, -0.03, 2),
+    overview: view(1.45, .87, 2.82, -.24, -.24, -.35),
+    setBoarding,
+    boardingView(seconds) {
+      const p = pilotPose(seconds);
+      if (seconds < 8.4) {
+        // Move inside the rails before reaching the enclosed white-room adapter.
+        const u = progress(seconds, 3.4, 7.4);
+        return view(p.x + 1.9 - 1.64 * u, -.15 - .24 * u, Math.min(-4.75, p.z + 2.08), p.x, -.81, p.z);
+      }
+      // Watch over the pilot's shoulder from the bridge as the pressure door
+      // swings out into the white room. Keep the entire shot behind its sweep.
+      if (seconds < 13.1) return view(.64, -.16, -8.32, -.12, -.86, -5.64);
+      if (seconds < 18.8) return view(.47, .0, -2.0, p.x, p.y + .33, p.z);
+      if (seconds < 23.1) return view(1.43, .48, -.71, p.x, p.y + .26, p.z);
+      if (seconds < 27) return view(-1.10, .51, 2.13, p.x, p.y + .23, p.z);
+      if (seconds < 28.4) return view(.15, .67, 1.64, p.x, p.y + .19, p.z);
+      const slide = progress(seconds, 28.4, 32.6);
+      return view(.15 - .24 * slide, .67 - .26 * slide, 1.64 + .12 * slide, p.x, p.y + .29, p.z);
+    },
     update(time, state) {
       group.getWorldQuaternion(rotation).invert();
       localUp.set(0, 1, 0).applyQuaternion(rotation);

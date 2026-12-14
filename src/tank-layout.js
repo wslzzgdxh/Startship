@@ -1,3 +1,5 @@
+import { flight5 } from './flight5-spec.js';
+
 // Schematic dimensions in metres. Each tank's bounds are measured from its
 // stage base. The renderer and the liquid model share the same closed vessel.
 export const radius = 4.13;
@@ -5,8 +7,8 @@ export const cap = 1.8;
 export const workingFill = 0.94;
 const boosterDomeApex = 43;
 export const layouts = {
-  booster: { length: 71, methane: [boosterDomeApex - cap, 66], oxygen: [4.8, boosterDomeApex] },
-  ship: { length: 50, methane: [19.8, 30.3], oxygen: [3.8, 19.4] },
+  booster: { length: flight5.booster.heightM, methane: [boosterDomeApex - cap, 66], oxygen: [4.8, boosterDomeApex] },
+  ship: { length: flight5.ship.heightM, methane: [19.8, 30.3], oxygen: [3.8, 19.4] },
 };
 
 // The lower profile runs from the centre of the dish to its shoulder. On the

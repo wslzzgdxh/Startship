@@ -1,4 +1,4 @@
-import './style.css';
+import { engineMap } from './engine-map.js';
 import { webcastLicense } from './webcast.js';
 import { createTelemetryChart } from './telemetry-chart.js';
 import { icon, mountIcons } from './icons.js';
@@ -6,6 +6,8 @@ import { START, END, events, sources, sample, setDynamicsOptions } from './missi
 import { createLiquidSampler } from './liquid-motion.js';
 import { geoAt } from './geography.js';
 import { createViewportRecorder } from './viewport-recorder.js';
+import { BOARDING_DURATION, boardingPhase } from './boarding.js';
+import { flight5 } from './flight5-spec.js';
 
 const $ = (id) => document.getElementById(id);
 const cameras = [
@@ -14,10 +16,12 @@ const cameras = [
   ['ship', '星舰', 'CAM 03', 'SHIP'],
   ['engine', '发动机', 'CAM 04', 'ENGINE BAY'],
   ['cabin', '驾驶舱', 'CAM 05', 'CREW DECK'],
+  ['boarding', '入舱演练', 'CAM 06', 'INGRESS'],
 ];
 const stations = {
   commander: ['指令长席', 'COMMANDER'],
   pilot: ['驾驶员席', 'PILOT'],
+  overview: ['全舱', 'CABIN INTERIOR'],
   exterior: ['舷窗外侧', 'WINDOW'],
 };
 const rackCamera = ['rack', '货架', 'INSPECT', 'CARGO RACK'];
@@ -38,6 +42,7 @@ let time = START,
   tab = 'console',
   world = null,
   tankView = null;
+let previousFlight = null, boardingTime = 0, boardingPlaying = false;
 const sampleLiquid = createLiquidSampler(sample, START, END);
 let lastTankTime = NaN, lastTankStage = null;
 let lastLiquid, drawnLiquid;
@@ -95,60 +100,8 @@ $('milestones').innerHTML = stages
   .join('');
 $('scrub').min = START;
 $('scrub').max = END;
+$('boarding-scrub').max = BOARDING_DURATION;
 
-function engineMap(count) {
-  const circles = [];
-  const nozzle = (x, y, r, i) =>
-    '<g data-engine="' +
-    i +
-    '"><circle class="bell" cx="' +
-    x +
-    '" cy="' +
-    y +
-    '" r="' +
-    r +
-    '"/><circle class="throat" cx="' +
-    x +
-    '" cy="' +
-    y +
-    '" r="' +
-    r * 0.47 +
-    '"/></g>';
-  function ring(number, radius, size, start) {
-    for (let i = 0; i < number; i++) {
-      const a = (i * 2 * Math.PI) / number - Math.PI / 2 + start;
-      circles.push(
-        nozzle(
-          (80 + Math.cos(a) * radius).toFixed(2),
-          (80 + Math.sin(a) * radius).toFixed(2),
-          size,
-          circles.length,
-        ),
-      );
-    }
-  }
-  if (count === 33) {
-    ring(3, 11, 6.8, 0);
-    ring(10, 30, 6.9, 0.3);
-    ring(20, 49, 6.65, 0);
-  } else {
-    ring(3, 17, 8, 0);
-    ring(3, 38, 14, Math.PI / 3);
-  }
-  const ticks = Array.from(
-    { length: 60 },
-    (_, i) => '<path d="M80 11v' + (i % 5 === 0 ? 5 : 2) + '" transform="rotate(' + i * 6 + ' 80 80)"/>',
-  ).join('');
-  return (
-    '<svg viewBox="0 0 160 160" role="img" aria-label="' +
-    count +
-    ' 台猛禽发动机底视布局"><defs><pattern id="enginegrid" width="12" height="12" patternUnits="userSpaceOnUse"><path d="M12 0H0v12" fill="none" stroke="#2b3234" stroke-width=".5"/></pattern></defs><rect x="1" y="1" width="158" height="158" rx="3" fill="url(#enginegrid)"/><g fill="none" stroke="#4d595b" stroke-width=".8"><circle cx="80" cy="80" r="62"/><circle cx="80" cy="80" r="58" stroke="#363e40"/>' +
-    ticks +
-    '<path d="M2 80h15m126 0h15M80 2v7m0 142v7"/></g>' +
-    circles.join('') +
-    '</svg>'
-  );
-}
 function setStage(which, manual = true) {
   stage = which;
   $('ship-tank-note').hidden = stage !== 'ship';
@@ -162,8 +115,8 @@ function setStage(which, manual = true) {
   });
   $('engine-stage').textContent = stage === 'booster' ? 'SUPER HEAVY' : 'STARSHIP';
   $('engine-name').textContent = stage === 'booster' ? 'Raptor 2' : 'Raptor / RVac';
-  $('engine-total').textContent = stage === 'booster' ? '33' : '06';
-  $('engine-map').innerHTML = engineMap(stage === 'booster' ? 33 : 6);
+  $('engine-total').textContent = String(flight5[stage].engines).padStart(2, '0');
+  $('engine-map').innerHTML = engineMap(flight5[stage].engines);
   world?.setStage(stage);
   engineKey = '';
   paint();
@@ -178,6 +131,21 @@ function setCrewStation(which) {
   paint();
 }
 function setCamera(which) {
+  const boarding = which === 'boarding';
+  const returning = camera === 'boarding' && !boarding ? previousFlight : null;
+  if (boarding && camera !== 'boarding') {
+    previousFlight = { camera, time, stage, followTelemetry };
+    time = START;
+    playing = false;
+    boardingTime = 0;
+    boardingPlaying = true;
+    lastFrame = performance.now();
+  } else if (returning) {
+    time = returning.time;
+    followTelemetry = returning.followTelemetry;
+    previousFlight = null;
+    boardingPlaying = false;
+  }
   camera = which;
   document.querySelectorAll('[data-cam]').forEach((b) => {
     b.classList.toggle('selected', b.dataset.cam === which);
@@ -188,14 +156,43 @@ function setCamera(which) {
   const cabin = which === 'cabin';
   $('camera-name').textContent = cabin ? stations[crewStation][1] : info[3];
   $('crew-stations').hidden = !cabin;
-  $('viewbox').classList.toggle('is-cabin', cabin);
-  $('gesture-text').textContent = cabin ? '拖动环顾' : '拖动旋转';
+  $('boarding-panel').hidden = !boarding;
+  $('flight-playback').hidden = boarding;
+  $('viewbox').classList.toggle('is-cabin', cabin || boarding);
+  $('gesture-text').textContent = cabin || boarding ? '拖动环顾' : '拖动旋转';
   world?.setCamera(which);
-  if (cabin || which === 'ship' || which === 'booster') {
+  if (returning && which === returning.camera) {
+    setStage(returning.stage, false);
+  } else if (boarding || cabin || which === 'ship' || which === 'booster') {
     followTelemetry = true;
-    setStage(cabin ? 'ship' : which, false);
-  }
+    setStage(cabin || boarding ? 'ship' : which, false);
+  } else if (returning) setStage(returning.stage, false);
   paint();
+}
+function paintBoarding() {
+  const clock = formatTime(boardingTime).slice(1);
+  const phase = boardingPhase(boardingTime);
+  if ($('boarding-phase').textContent !== phase) $('boarding-phase').textContent = phase;
+  $('boarding-scrub').value = boardingTime;
+  $('boarding-scrub').style.setProperty('--pct', (100 * boardingTime / BOARDING_DURATION) + '%');
+  $('boarding-scrub').setAttribute('aria-valuetext', phase + ' ' + clock);
+  $('boarding-clock').textContent = clock + ' / ' + formatTime(BOARDING_DURATION).slice(1);
+  $('boarding-play').textContent = boardingPlaying ? '暂停演练' : boardingTime >= BOARDING_DURATION ? '重新演练' : '继续演练';
+  $('hud-time').textContent = '入舱 ' + clock;
+  $('pause-status').hidden = boardingPlaying || boardingTime >= BOARDING_DURATION;
+  $('coords').textContent = phase;
+}
+function seekBoarding(seconds) {
+  boardingTime = Math.max(0, Math.min(BOARDING_DURATION, seconds));
+  boardingPlaying = false;
+  paintBoarding();
+  refreshWorld();
+}
+function toggleBoarding() {
+  if (boardingTime >= BOARDING_DURATION) boardingTime = 0;
+  boardingPlaying = !boardingPlaying;
+  lastFrame = performance.now();
+  paintBoarding();
 }
 function updateClock() {
   $('hud-time').textContent = 'T' + formatTime(time, true);
@@ -223,6 +220,7 @@ function paintDynamics(s) {
   $('drag-label').textContent = attached ? '组合体阻力' : '本级阻力';
   $('propellant').textContent = (d.propellantFraction * 100).toFixed(1);
   $('propellant-bar').value = d.propellantFraction;
+  $('propellant-tonnes').textContent = oneDecimal.format(d.propellantTonnes);
   $('fuel-flow').textContent = oneDecimal.format(d.flowTonnesPerSecond);
   $('mass').textContent = oneDecimal.format(d.massTonnes);
   $('drag').textContent = formatLoad(d.dragKN);
@@ -336,14 +334,17 @@ function paint() {
     $('play-label').textContent = playLabel;
     $('play-icon').hidden = playing;
     $('pause-icon').hidden = !playing;
-    $('pause-status').hidden = playing || time === START || time === END;
   }
+  $('pause-status').hidden = playing || time === START || time === END;
+  if (camera === 'boarding') paintBoarding();
 }
 function go(t, cam, run = false) {
+  const leavingBoarding = camera === 'boarding';
+  if (leavingBoarding) setCamera(cam || previousFlight.camera);
   time = Math.max(START, Math.min(END, t));
   playing = run;
   world?.forceFrame();
-  if (cam) setCamera(cam);
+  if (cam && !leavingBoarding) setCamera(cam);
   paint();
   refreshWorld();
 }
@@ -356,6 +357,10 @@ function jump(id) {
   go(e.t, camera === 'cabin' ? undefined : nextCamera);
 }
 function togglePlay() {
+  if (camera === 'boarding') {
+    toggleBoarding();
+    return;
+  }
   if (time >= END) go(START, 'wide');
   playing = !playing;
   paint();
@@ -438,6 +443,22 @@ const systems = [
     '进入滑行段驾驶舱',
   ],
   [
+    'view',
+    '航天员入舱',
+    '从塔侧通道跟随驾驶员进入右座，观察舱门和约束带。此段为参考 Crew Dragon 登舱流程制作的概念演练。',
+    'prelaunch',
+    'boarding',
+    '开始入舱演练',
+  ],
+  [
+    'flight',
+    '星舰再入大气层',
+    '从再入段观察地球边缘、迎风侧辉光与减速过程。辉光亮度随回放高度和速度变化。',
+    'entry',
+    'ship',
+    '观察大气再入',
+  ],
+  [
     'crate',
     '货舱与支撑架',
     '独立展示货舱内的通用支撑架，用于理解货架与舱体的尺度关系。该结构为概念示意。',
@@ -478,10 +499,34 @@ $('systems-view').innerHTML =
     )
     .join('') +
   '</div><article class="panel control-notes">' +
+  head('箭体与发射塔尺寸', 'FLIGHT 5', 'flight') +
+  '<div class="detail-body"><table class="vehicle-specs"><thead><tr><th scope="col">飞行器</th><th scope="col">高度</th><th scope="col">直径</th><th scope="col">发动机</th><th scope="col">推进剂容量</th></tr></thead><tbody>' +
+  ['booster', 'ship'].map((stage) => {
+    const body = flight5[stage];
+    return '<tr><th scope="row">' + (stage === 'booster' ? '助推器' : '星舰') + '</th><td>约 ' + body.heightM +
+      ' m</td><td>' + flight5.diameterM + ' m</td><td>' + body.engines + ' 台</td><td>' +
+      oneDecimal.format(body.propellantCapacityT) + ' t</td></tr>';
+  }).join('') +
+  '</tbody></table><p>发射塔高约 ' + Math.round(flight5.tower.heightM) + ' m。表中为同代公开设计值，推进剂容量合计液氧和液态甲烷。回放以满载为起点估算余量，第五次试飞的实际加注量未公开。</p></div></article><article class="panel control-notes">' +
   head('飞行控制策略', 'FLIGHT SEQUENCE', 'sequence') +
   '<div class="detail-body"><p>两级在热分离前一起上升。分离后，助推器按任务时序返推、滑行、着陆点火并进入回收臂。星舰继续滑行、再入、翻转并溅落。</p><p>受力回放沿参考航迹更新各级推进剂余量，将质量变化和气动力计入俯仰响应。分离前按组合体计算，分离后分别计算两级。切换到关键帧可查看作为对照的原始动作。</p><p>' +
   tankDescription + '</p></div></article>';
 const mediaSources = [
+  {
+    title: 'NOAA · GOES-16 发射区云况',
+    url: 'https://www.ncei.noaa.gov/products/goes-terrestrial-weather-abi-glm',
+    note: '发射区采用 2024-10-13 12:21 与 12:31 UTC 两次 ABI 扫描的云掩膜和云顶高度。云底与两次观测之间的变化为估算。',
+  },
+  {
+    title: 'NASA · Demo-2 发射日乘员流程',
+    url: 'https://www.nasa.gov/wp-content/uploads/2020/02/ppt_launch_day_play-by-play_dm-2_508.pdf',
+    note: '登舱廊桥、乘员就座、系紧约束带与关闭舱门的流程参考。演练时长经过压缩。',
+  },
+  {
+    title: 'NASA · Commercial Crew 舱内压力服',
+    url: 'https://www.nasa.gov/commercial-crew-program-press-kit/',
+    note: '航天员舱内服的轮廓、头盔和触屏手套参考。星舰舱内布局为概念设计。',
+  },
   {
     title: 'The Ringwatchers · Super Heavy 推进剂分配系统',
     url: 'https://ringwatchers.com/article/booster-prop-distribution',
@@ -510,7 +555,7 @@ const mediaSources = [
   {
     title: 'NASA Visible Earth · 全球云图',
     url: 'https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/',
-    note: '轨道视角中的全球云层合成影像。',
+    note: '全球云层的合成参考图。发射区另使用 GOES-16 的当日观测。',
   },
   {
     title: 'NASA Earth Observatory · Blue Marble',
@@ -580,6 +625,7 @@ function switchTab(next) {
   if (tab === 'console') refreshWorld();
   else {
     playing = false;
+    boardingPlaying = false;
     paint();
   }
 }
@@ -606,9 +652,16 @@ document.addEventListener('click', (e) => {
   if (b.dataset.jump || b.dataset.event) jump(b.dataset.jump || b.dataset.event);
   if (b.dataset.inspect) {
     switchTab('console');
+    if (b.dataset.camera === 'boarding') {
+      if (camera === 'boarding') {
+        seekBoarding(0);
+        toggleBoarding();
+      } else setCamera('boarding');
+      return;
+    }
     if (b.dataset.camera === 'engine') setStage('booster', false);
     if (b.dataset.camera === 'cabin' && crewStation === 'exterior') setCrewStation('commander');
-    const dynamic = ['deluge', 'staging', 'landing'].includes(b.dataset.inspect);
+    const dynamic = ['deluge', 'staging', 'landing', 'entry'].includes(b.dataset.inspect);
     if (dynamic) {
       rate = 1;
       $('rate').value = '1';
@@ -617,6 +670,13 @@ document.addEventListener('click', (e) => {
   }
 });
 $('play').onclick = togglePlay;
+$('boarding-play').onclick = toggleBoarding;
+$('boarding-scrub').oninput = (e) => seekBoarding(Number(e.target.value));
+$('boarding-return').onclick = () => setCamera(previousFlight.camera);
+$('boarding-seat').onclick = () => {
+  go(START, 'cabin');
+  setCrewStation('pilot');
+};
 $('center-look').onclick = () => world?.setCrewStation(crewStation);
 $('reset').onclick = () => {
   followTelemetry = true;
@@ -636,7 +696,7 @@ $('event-list').onclick = () => showDialog('全部任务事件', eventButtons())
 $('help').onclick = () =>
   showDialog(
     '操作指南',
-    '<div class="detail-body"><p>拖动主视窗环绕观察，滚轮或双指缩放。驾驶舱机位可选两个驾驶席和舷窗外侧，拖动或聚焦画布后按方向键环顾，双击视窗或点击「回正」恢复视线。</p><p>空格键播放或暂停。画布环顾以外，左右方向键前后移动 5 秒。点击任务节点可定位到对应时刻，进度条支持连续拖动。</p><p>在贮箱透视或遥测面板切换助推器与星舰，两处共用同一监测对象。跳至「一级返推」可观察助推器转向时的液面晃动。动力学估算和发动机阵列也会随监测对象切换。</p></div>',
+    '<div class="detail-body"><p>拖动主视窗环绕观察，滚轮或双指缩放。驾驶舱可选两个座席、全舱和舷窗外侧。拖动或聚焦画布后按方向键环顾，双击视窗或点击「回正」恢复视线。</p><p>选择「入舱演练」跟随驾驶员登舱。可暂停或拖动演练进度，选择「进入驾驶员席」从发射前开始，或返回进入演练时的飞行时刻。</p><p>空格键播放或暂停。画布环顾以外，左右方向键前后移动 5 秒。点击任务节点可定位到对应时刻。</p><p>贮箱透视与遥测面板共用同一监测对象。跳至「一级返推」可观察助推器转向时的液面晃动。</p></div>',
   );
 $('close').onclick = closeDialog;
 $('dialog').onclick = (e) => {
@@ -671,7 +731,9 @@ document.addEventListener('keydown', (e) => {
   }
   if (['ArrowRight', 'ArrowLeft'].includes(e.key)) {
     e.preventDefault();
-    go(time + (e.key === 'ArrowRight' ? 5 : -5));
+    const seconds = e.key === 'ArrowRight' ? 5 : -5;
+    if (camera === 'boarding') seekBoarding(boardingTime + seconds);
+    else go(time + seconds);
   }
 });
 const viewportRecorder = createViewportRecorder(
@@ -682,6 +744,7 @@ const viewportRecorder = createViewportRecorder(
 function refreshWorld(force = false) {
   if (tab !== 'console' || (!world && !tankView)) return;
   const state = sample(time);
+  if (camera === 'boarding') world?.setBoardingTime(boardingTime);
   const result = world?.render(time, state, force);
   if (result) {
     const canvas = $('canvas-mount').firstElementChild;
@@ -705,7 +768,14 @@ let lastFrame = performance.now(),
 function frame(now) {
   const delta = Math.max(0, (now - lastFrame) / 1000);
   lastFrame = now;
-  if (playing && tab === 'console') {
+  if (boardingPlaying && tab === 'console' && !document.hidden && world) {
+    boardingTime = Math.min(BOARDING_DURATION, boardingTime + delta);
+    if (boardingTime >= BOARDING_DURATION) boardingPlaying = false;
+    if (now - lastPaint > 80 || !boardingPlaying) {
+      paintBoarding();
+      lastPaint = now;
+    }
+  } else if (playing && tab === 'console') {
     time = Math.min(END, time + delta * rate);
     if (time >= END) playing = false;
     if (now - lastPaint > 80 || !playing) {
@@ -720,10 +790,11 @@ const entry = new URLSearchParams(location.search);
 const requestedView = entry.get('view');
 const entryCamera = cameras.some(([id]) => id === requestedView) ? requestedView : 'wide';
 const requestedTime = Number(entry.get('t') ?? START);
-if (Number.isFinite(requestedTime)) time = Math.max(START, Math.min(END, requestedTime));
+if (entryCamera !== 'boarding' && Number.isFinite(requestedTime)) time = Math.max(START, Math.min(END, requestedTime));
 if (entryCamera === 'cabin' && Object.hasOwn(stations, entry.get('seat'))) setCrewStation(entry.get('seat'));
 setStage(entryCamera === 'ship' || entryCamera === 'cabin' ? 'ship' : 'booster', false);
 setCamera(entryCamera);
+if (entryCamera === 'boarding' && entry.has('t') && Number.isFinite(requestedTime)) seekBoarding(requestedTime);
 switchTab(location.hash.slice(1));
 try {
   const { createWorld } = await import('./world.js');
@@ -753,4 +824,6 @@ try {
   $('tank-mount').replaceChildren();
   $('tank-status').textContent = '贮箱三维视图加载失败，可在下方查看推进剂余量。';
 }
+lastFrame = performance.now();
+document.addEventListener('visibilitychange', () => { lastFrame = performance.now(); });
 requestAnimationFrame(frame);

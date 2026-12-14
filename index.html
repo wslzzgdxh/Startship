@@ -33,9 +33,14 @@
         </div>
         <div class="mission-tag">
           <span class="flight-mark"><i data-icon="flight"></i></span>
-          <div><small>FLIGHT TEST</small><strong>IFT–05</strong></div>
+          <label for="mission-select"><small>选择任务</small>
+            <select id="mission-select" aria-label="选择飞行任务">
+              <option value="15" selected>Flight 15</option>
+              <option value="5">Flight 5</option>
+            </select>
+          </label>
           <span class="tag-sep"></span>
-          <div><small>MISSION DATE</small><strong>2024.10.13</strong></div>
+          <div><small>MISSION DATE</small><strong id="mission-date">2026.11.13–14</strong></div>
         </div>
       </section>
 
@@ -93,8 +98,24 @@
               <span class="crew-label">概念驾驶舱</span>
               <button data-crew-seat="commander" aria-pressed="true">指令长席</button>
               <button data-crew-seat="pilot" aria-pressed="false">驾驶员席</button>
+              <button data-crew-seat="overview" aria-pressed="false">全舱</button>
               <button data-crew-seat="exterior" aria-pressed="false">舷窗外侧</button>
               <button id="center-look" title="视线回正（双击视窗或按 Home 键）">回正</button>
+            </div>
+            <div id="boarding-panel" hidden>
+              <div class="boarding-heading">
+                <strong id="boarding-phase" aria-live="polite"></strong>
+                <span>载人概念演练</span>
+              </div>
+              <div class="boarding-controls">
+                <button id="boarding-play" class="play-btn" type="button">暂停演练</button>
+                <input id="boarding-scrub" type="range" min="0" step=".1" value="0" aria-label="入舱演练进度（秒）" />
+                <output id="boarding-clock" for="boarding-scrub"></output>
+              </div>
+              <div class="boarding-exits">
+                <button id="boarding-seat" type="button">进入驾驶员席</button>
+                <button id="boarding-return" type="button">返回飞行回放</button>
+              </div>
             </div>
           </section>
           <section class="panel sequence-panel">
@@ -106,7 +127,7 @@
               <button id="event-list" class="text-btn">全部事件 <i data-icon="list"></i></button>
             </div>
             <div id="milestones" class="milestones" aria-label="主要任务节点"></div>
-            <div class="playback">
+            <div class="playback" id="flight-playback">
               <button id="play" class="play-btn" type="button">
                 <span id="play-icon"><i data-icon="play"></i></span>
                 <span id="pause-icon" hidden><i data-icon="pause"></i></span>
@@ -160,6 +181,7 @@
                 <dd>
                   <span id="propellant">—</span><small>%</small>
                   <progress id="propellant-bar" max="1" value="1" aria-label="本级推进剂余量"></progress>
+                  <span class="dynamics-detail">估算余量 <b id="propellant-tonnes">—</b> t</span>
                   <span class="dynamics-detail">消耗 <b id="fuel-flow">—</b> t/s</span>
                 </dd>
               </div>
@@ -307,6 +329,6 @@
       </div>
       <div id="dialog-body"></div>
     </dialog>
-    <script type="module" src="/src/app.js"></script>
+    <script type="module" src="/src/main.js"></script>
   </body>
 </html>

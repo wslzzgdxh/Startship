@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { END } from './mission.js';
+import { END, replayAirState } from './mission.js';
 import { EARTH_RADIUS_KM } from './geography.js';
-import { dawnHazeGLSL } from './dawn-haze.js';
+import { createCoastalWeather } from './coastal-weather.js';
+import { dawnHazeGLSL, coastalSkyGLSL } from './dawn-haze.js';
 
 const { smoothstep, lerp, degToRad } = THREE.MathUtils;
 
@@ -13,6 +14,8 @@ function createOrbitalView(scene) {
     trackA: { value: null },
     trackB: { value: null },
     detail: { value: null },
+    coast: { value: null },
+    weather: { value: 0 },
     boundsA: { value: new THREE.Vector4() },
     boundsB: { value: new THREE.Vector4() },
     detailBounds: { value: new THREE.Vector4() },
@@ -48,16 +51,17 @@ function createOrbitalView(scene) {
         gl_Position = p.xyww;
       }`,
     fragmentShader: `
-      uniform sampler2D globe, relief, trackA, trackB, detail, dawn;
+      uniform sampler2D globe, relief, trackA, trackB, detail, dawn, coast;
       uniform bool hasDawn, hasGlobe, hasRelief;
       uniform vec4 boundsA, boundsB, detailBounds;
-      uniform float blend, heightRatio, oceanNight, seaTime, upperAir;
+      uniform float blend, heightRatio, oceanNight, seaTime, upperAir, weather;
       uniform mat3 localToEarth;
       uniform vec3 sunDirection;
       uniform vec2 reliefTexel;
       varying vec3 sight;
       const float PI = 3.14159265, radiusKm = ${EARTH_RADIUS_KM.toFixed(1)};
       ${dawnHazeGLSL}
+      ${coastalSkyGLSL}
       float hash(vec2 p) {
         vec3 a = fract(vec3(p.xyx) * 0.1031);
         a += dot(a, a.yzx + 33.33);
@@ -109,16 +113,23 @@ function createOrbitalView(scene) {
         float point = 1.-smoothstep(.018,.27,length(cell - mix(vec2(.24),vec2(.76),offset)));
         sky += .41 * vec3(.78,.85,1.) * point * (1.-upperAir) * smoothstep(.994,1.,hash(starId)) * smoothstep(.014,.15,elevation);
 
-        float rim = exp(-abs(elevation)*84.);
+        float height = heightRatio*radiusKm;
+        // A grazing ray intersects a much deeper column than a ray to zenith.
+        // Above the stratosphere resolve the illuminated fringe in kilometres.
+        float tangentKm = ray.y < 0. ? radiusKm*(eye*length(ray.xz)-1.) : height;
+        float band = exp(-abs(tangentKm)/10.);
+        float rim = mix(exp(-abs(elevation)*84.),band,smoothstep(25.,70.,height));
         float rimLight = mix(.09,1.,daylight);
         sky += rimLight*(vec3(.025,.19,.59)*rim+vec3(.36,.53,.76)*pow(rim,5.));
-        float height = heightRatio*radiusKm;
+        vec3 grazing = normalize(localToEarth*(origin+ray*max(0.,-eye*ray.y)));
+        float sunset = 1.-smoothstep(.025,.17,abs(dot(grazing,sunDirection)));
+        sky += sunset*vec3(.54,.14,.028)*exp(-abs(tangentKm-7.)/4.1)*smoothstep(38.,77.,height);
         float upperView = smoothstep(18.,65.,height);
         vec3 horizonAir = mix(vec3(.026,.034,.050),vec3(.36,.43,.52),daylight);
         if (upperView < 1.) {
           // In the lower atmosphere the sightline accumulates haze towards the
           // curved horizon. Use the same dawn azimuth as the surveyed pad view.
-          float azimuth = .174-atan(ray.z,ray.x)/(2.*PI);
+          float azimuth = .719-atan(ray.z,ray.x)/(2.*PI);
           float rimAngle = asin(horizon);
           float skyFraction = clamp((asin(ray.y)-rimAngle)/(.5*PI-rimAngle),0.,1.);
           if (hasDawn) horizonAir = mix(dawnHaze(dawn,ray),horizonAir,smoothstep(3.,32.,height));
@@ -126,7 +137,8 @@ function createOrbitalView(scene) {
           zenith *= mix(1.,.26,smoothstep(3.,32.,height));
           vec3 airSky = mix(horizonAir,zenith,1.-exp(-skyFraction*6.));
           if (hasDawn && height < 12.) {
-            vec3 photo = texture2D(dawn,vec2(azimuth,.5+.5*skyFraction)).rgb;
+            vec2 photoUv = vec2(azimuth,.5+.5*skyFraction);
+            vec3 photo = mix(texture2D(dawn,photoUv).rgb, coastalSky(dawn,photoUv),weather);
             airSky = mix(photo,airSky,smoothstep(1.,12.,height));
           }
           sky = mix(airSky,sky,upperView);
@@ -152,6 +164,13 @@ function createOrbitalView(scene) {
             color = addRegion(color,trackA,boundsA,degrees,1.);
             color = addRegion(color,trackB,boundsB,degrees,1.);
             color = addRegion(color,detail,detailBounds,degrees,.65);
+            if (weather > 0.) {
+              // Daytime VIIRS already carries clouds. Where the 3-D dawn field
+              // is active, supply a cloud-free land/water base underneath it.
+              float localWeather = weather*(1.-smoothstep(64.,110.,along*radiusKm));
+              vec3 clear = addRegion(color,coast,vec4(-100.,23.,8.,7.),degrees,.3);
+              color = mix(color,clear,localWeather);
+            }
             float sunHeight = dot(earth,sunDirection);
             float direct = max(0.,dot(surfaceNormal(earth,uv),sunDirection));
             float twilight = smoothstep(-.13,.14,sunHeight);
@@ -195,6 +214,11 @@ function createOrbitalView(scene) {
   scene.add(dome);
   const loader = new THREE.TextureLoader();
   const assets = import.meta.env.BASE_URL + 'assets/';
+  const weather = createCoastalWeather(scene);
+  loader.load(assets + 'boca-regional.webp', (map) => {
+    map.colorSpace = THREE.SRGBColorSpace;
+    uniforms.coast.value = map;
+  });
   const tracks = [
     ['earth-track-0.webp', -112, -1, -54, 48], ['earth-track-1.webp', -56, -27, 2, 35],
     ['earth-track-2.webp', 0, -43, 58, 9], ['earth-track-3.webp', 56, -44, 114, 0],
@@ -267,6 +291,8 @@ function createOrbitalView(scene) {
     fill.intensity = 1.85 * smoothstep(altitudeKm, 10, 60);
     if (!requested && (height > .7 || indianOcean)) loadMaps();
     dome.visible = mix > 0;
+    const coverage = weather(t,longitude,latitude,height);
+    uniforms.weather.value = uniforms.coast.value ? coverage : 0;
     const horizonDeg = THREE.MathUtils.radToDeg(Math.acos(EARTH_RADIUS_KM / (EARTH_RADIUS_KM + height))) + 1;
     const tracksInView = updateRegions(trackMaps, longitude, latitude, horizonDeg, mix > 0);
     const detailsInView = updateRegions(detailMaps, longitude, latitude, horizonDeg, mix > 0);
@@ -406,7 +432,10 @@ function createPlasma(scene) {
   mesh.visible = false;
   scene.add(mesh);
   return (t, state) => {
-    const heat = smoothstep(t, 2883, 3090) * (1 - smoothstep(t, 3500, 3725));
+    // Shape only the visible replay glow using the webcast's measured altitude and speed.
+    const air = replayAirState('ship',t);
+    const heat = smoothstep(t,2840,2910) * (1-smoothstep(air.altitudeKm,64,94))
+      * smoothstep(air.speedKmh,2600,14200);
     mesh.visible = heat > 0.001;
     if (!mesh.visible) return;
     mesh.position.fromArray(state.ship);

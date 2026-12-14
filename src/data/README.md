@@ -1,5 +1,7 @@
 # 第五次试飞的直播仪表读数
 
+[两次任务资料总目](../../docs/sources/README.md) · [Flight 15 位置记录与精度](flight15.md)
+
 数据文件按整秒保存一级和二级的高度（千米）、速度（千米/小时）。每行依次存放高度和速度，数组第一行的任务秒数由 `start` 指定。各字段独立使用 `null` 表示本秒没有通过筛选的读数。页面可以按秒重放直播仪表，精度受屏幕分辨率、视频时间轴和字符识别影响。
 
 两级数值均取自 Sofie 对 SpaceX 第五次试飞直播仪表的 OCR 转录。输入 CSV 共 118,590 帧，SHA-256 为 `83c4e2ab424f3b548cf74919f4ddbf10bf88b4ee2d1aa142f949b47292fa4891`。原作者随仓库提供 MIT 许可证，完整声明见同目录的 IFT5-LICENSE.txt。[原始文件](https://github.com/SofieBrink/StarshipTelemetryExtractor/blob/88c01a780ea26c862923e1145b70dad1aaf52583/Examples/IFT-5%20Telemetry.csv) · [作者处理方法](https://github.com/SofieBrink/StarshipTelemetryExtractor/tree/88c01a780ea26c862923e1145b70dad1aaf52583) · [SpaceX 直播](https://www.youtube.com/watch?v=hI9HQfCAw64)

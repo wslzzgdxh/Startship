@@ -1,3 +1,4 @@
+import { createEngineInspection } from './engine-inspection.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createHardware, createPayloadRack } from './hardware.js';
@@ -8,6 +9,7 @@ import { createCabinCamera } from './cabin-camera.js';
 import { addEngineGlow } from './engine-glow.js';
 import { CATCH, RING_RELEASE, STAGING, sample } from './mission.js';
 import { geoAt, launchSiteFrame } from './geography.js';
+import { flight5 } from './flight5-spec.js';
 
 const clamp = THREE.MathUtils.clamp;
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -70,28 +72,13 @@ export function createWorld(mount) {
   updateReleasePose();
   freeRing.visible = false;
   scene.add(freeRing);
-  const inspection = new THREE.Scene();
-  inspection.background = new THREE.Color(0x222b31);
-  inspection.add(new THREE.HemisphereLight(0xf7f9ff, 0xc7beb0, 2.2));
-  const workLight = new THREE.DirectionalLight(0xffdfad, 3);
-  workLight.position.set(15, -40, 15);
-  inspection.add(workLight);
-  const detailBooster = booster.clone(),
-    detailShip = ship.clone();
-  detailBooster.position.set(0, 0, 0);
-  detailShip.position.set(0, 0, 0);
+  const { inspection, update: inspectEngines } = createEngineInspection(booster, ship, cockpit);
+  let rack;
   const boosterBells = addEngineGlow(booster, 'booster'),
     shipBells = addEngineGlow(ship, 'ship');
-  const inspectionBoosterBells = addEngineGlow(detailBooster, 'booster'),
-    inspectionShipBells = addEngineGlow(detailShip, 'ship');
-  let rack;
-  inspection.add(detailBooster, detailShip);
-  const grid = new THREE.GridHelper(100, 50, 0x56636a, 0x343e44);
-  grid.rotation.x = Math.PI / 2;
-  grid.position.z = -9;
-  inspection.add(grid);
   let cameraMode = 'wide',
     station = 'commander',
+    boardingSeconds = 0,
     inspectStage = 'booster',
     reframe = true,
     previousTarget = null,
@@ -101,8 +88,9 @@ export function createWorld(mount) {
   return {
     setCamera(which) {
       cameraMode = which;
-      controls.enabled = which !== 'cabin';
-      crewView.setActive(which === 'cabin');
+      const onDeck = which === 'cabin' || which === 'boarding';
+      controls.enabled = !onDeck;
+      crewView.setActive(onDeck);
       reframe = true;
       previousTarget = null;
       invalidate();
@@ -110,6 +98,11 @@ export function createWorld(mount) {
     setCrewStation(which) {
       station = which;
       crewView.reset();
+    },
+    setBoardingTime(seconds) {
+      if (boardingSeconds === seconds) return;
+      boardingSeconds = seconds;
+      invalidate();
     },
     setStage(which) {
       if (inspectStage !== which && cameraMode === 'engine') reframe = true;
@@ -134,8 +127,6 @@ export function createWorld(mount) {
       setArms(s.arms);
       boosterBells(t, s.boosterEngines);
       shipBells(t, s.shipEngines);
-      inspectionBoosterBells(t, s.boosterEngines);
-      inspectionShipBells(t, s.shipEngines);
       const sinceRelease = t - RING_RELEASE;
       ring.visible = sinceRelease < 0;
       freeRing.visible = sinceRelease >= 0 && sinceRelease < 38;
@@ -146,19 +137,24 @@ export function createWorld(mount) {
         freeRing.rotation.set(0.11 * sinceRelease, 0, releaseAngle + 0.14 * sinceRelease);
       }
       const inspectionMode = ['engine', 'rack'].includes(cameraMode);
-      const inCabin = cameraMode === 'cabin';
+      const boarding = cameraMode === 'boarding';
+      const inCabin = cameraMode === 'cabin' || boarding;
       const activeCamera = inCabin ? crewView.camera : camera;
       const target = v(0, 0, 0),
         offset = v(0, 0, 0);
       let focus, catchOffset = null;
+      const seated = cameraMode === 'cabin' && (station === 'pilot' || station === 'commander');
+      cockpit.setBoarding(boarding ? boardingSeconds : null, seated ? station : null);
       if (inCabin) {
-        const exterior = station === 'exterior';
-        crewView.place(ship, exterior ? cockpit.exterior : cockpit.seats[station], exterior);
+        const exterior = !boarding && station === 'exterior';
+        let pose = cockpit.seats[station];
+        if (boarding) pose = cockpit.boardingView(boardingSeconds);
+        else if (!seated) pose = exterior ? cockpit.exterior : cockpit.overview;
+        crewView.place(ship, pose, exterior);
         focus = 'cabin';
       } else if (inspectionMode) {
         inspection.environment = scene.environment;
-        detailBooster.visible = cameraMode === 'engine' && inspectStage === 'booster';
-        detailShip.visible = cameraMode === 'engine' && inspectStage === 'ship';
+        inspectEngines(t, cameraMode === 'engine' ? inspectStage : null, s.boosterEngines, s.shipEngines);
         if (cameraMode === 'rack' && !rack) {
           rack = createPayloadRack();
           inspection.add(rack);
@@ -181,8 +177,8 @@ export function createWorld(mount) {
           focus = 'pad';
         } else if (broad && t >= 395 && t < 440) {
           // Open up the chase shot to include the tower as the booster arrives.
-          const headX = booster.position.x - 71 * Math.sin(s.boosterAngle);
-          const headY = booster.position.y + 71 * Math.cos(s.boosterAngle);
+          const headX = booster.position.x - flight5.booster.heightM * Math.sin(s.boosterAngle);
+          const headY = booster.position.y + flight5.booster.heightM * Math.cos(s.boosterAngle);
           const upper = Math.max(152, headY + 8);
           const lower = Math.min(92, booster.position.y - 12);
           const towerTarget = v((headX - 19) / 2, (upper + lower) / 2, booster.position.z / 2);
@@ -246,7 +242,7 @@ export function createWorld(mount) {
         if (stage === 'ship' && t >= CATCH) booster.position.add(site.position);
         booster.visible = stage !== 'ship' || t < CATCH || site.visible;
         cockpit.update(t, s);
-        env.update(activeCamera, cameraHeightKm);
+        env.update(activeCamera, cameraHeightKm, t);
         effects.update(t, { ...s, booster: booster.position, ship: ship.position });
         flightFX.update(t, s, activeCamera, stage, viewGeo, cameraHeightKm);
         renderer.render(scene, activeCamera);
