@@ -1,0 +1,232 @@
+src/environment.js
+  s_0f698461f3a8ce::t_7112d39ec72e96 154,225-267,272,301-322,324
+  s_77ea87c1c4cd2a::t_28c528eee7047c 2-3,32,35-36,60,71-72,81,86,95,97-98,112-123,142,147-150,365,371,383,387,390,393
+README.md
+  s_77ea87c1c4cd2a::t_c3e8bc0efe09a3 23
+  s_77ea87c1c4cd2a::t_89a423d0041c4c 3,5,18-22,24-40,45-47,57,61-62,67,92-94,99,109-110
+test/ship-hull.test.js
+  s_6e1b52fb72cf69::t_c26bf668b45452 1-7,31,41
+  s_77ea87c1c4cd2a::t_a666d664fa5842 8,44
+  s_77ea87c1c4cd2a::t_93b87826a8ac6c 9-30,32-40,42-43
+docs/sources/README.md
+  s_77ea87c1c4cd2a::t_e8502fcc361a87 11,45
+  s_77ea87c1c4cd2a::t_ef7d0a639dc6ad 1-10,12-44,46-47
+src/data/flight15.md
+  s_77ea87c1c4cd2a::t_fc1a3d67adab10 46-47
+  s_77ea87c1c4cd2a::t_122c7810f40988 1-45,48-54
+src/flight15-world.js
+  s_77ea87c1c4cd2a::t_f0edd468537f02 9,124-125,184-187,206,213-214,264-265,296,309,318,320,336-337,339-341,348
+  s_77ea87c1c4cd2a::t_0984ea9f7d1b72 1-8,10-123,126-183,188-205,207-212,215-263,266-295,297-308,310-317,319,321-335,338,342-347,349-401
+src/main.js
+  s_77ea87c1c4cd2a::t_ceeeb37e57279d 13
+  s_77ea87c1c4cd2a::t_071a7ae464962d 1-12,14-17
+src/flight15.js
+  s_b33d81b0358a46::t_58e93d77488ab7 173-177
+  s_77ea87c1c4cd2a::t_6abdbdaea2f249 1-172,178-289
+src/flight15-earth.js
+  s_77ea87c1c4cd2a::t_575daed6f6c4dc 37,64,172-178,184-185,296
+  s_e84d1fbc024bf7::t_e9078c4029e498 2-3,66-70,101-104,133-137,141-142,229-230
+  s_77ea87c1c4cd2a::t_056f862929f47e 1,4-36,38-63,65,71-100,105-132,138-140,143-171,179-183,186-228,231-295,297-303
+docs/sources/check.mjs
+  s_77ea87c1c4cd2a::t_f61caa8027c57b 8
+  s_77ea87c1c4cd2a::t_0da40e1e6475d5 1-7,9-171
+src/flight15-water.js
+  s_e84d1fbc024bf7::t_fe5ac6622061d3 16-17,20-22,25,37-38,41-44
+  s_77ea87c1c4cd2a::t_29f807086cd001 1-15,18-19,23-24,26-36,39-40,45-48
+src/dynamics.js
+  s_6e1b52fb72cf69::t_c016e270df0d87 2-3,9-10,12
+  s_77ea87c1c4cd2a::t_b51205336287bc 1
+src/mission.js
+  s_6e1b52fb72cf69::t_cafa861ef385df 4,25-34,215-216
+docs/sources/figures.md
+  s_77ea87c1c4cd2a::t_6387aa318fdbcc 9-10,14
+  s_7d150c2b0c7cec::t_4818420db24797 1-8,11-13,15-54
+test/flight15.test.js
+  s_77ea87c1c4cd2a::t_b2c7ba20d5a656 15-33
+  s_b33d81b0358a46::t_a48609d79e3278 1-3,12,34-36,41-55,57-72
+  s_77ea87c1c4cd2a::t_6491e3f2fc4e3b 4-11,13-14,37-40,56,73-140
+src/data/flight5-hardware.md
+  s_6e1b52fb72cf69::t_46489d2b90c723 1-15
+src/tank-layout.js
+  s_6e1b52fb72cf69::t_5b0d4586d5ba42 10-11
+  s_77ea87c1c4cd2a::t_a1373c658e2bd8 1-2
+src/hardware.js
+  s_0f698461f3a8ce::t_01033880cb119c 7
+  s_38ce6b88a7fb5c::t_4a57fb604e5e34 286,288-323,375-388,409,454,498-499,502,509-510,516,532-533
+  s_434886d8e346e4::t_28876ec36ed90d 2,646-655,663-670,703-704,707,716,721-722,747-748,751,759-769,772,774-775
+  s_6e1b52fb72cf69::t_4fe14965c79325 6,15-16,179,190-192,195-196,204,208,392-393,399-400,406-407,537,542-543,557,560,564-566,569,571-581,638-639,728,789,859-887,987-989,991,995
+  s_77ea87c1c4cd2a::t_b5e4ec82a51100 561-563,567-568,620,622-624,627
+  s_77ea87c1c4cd2a::t_e945304edca341 1,371,373-374,442-453,455-493,495-497,500-501,503-508,511-515,517-526,530,570,584-618,621,625-626,628-637,678,684-702,705-706,708-709,734-746,749-750,752-758,770-771,773,776-785,787,888,1062,1065,1068-1078,1081,1085-1086,1091,1093,1098
+src/flight15-footage.js
+  s_77ea87c1c4cd2a::t_23d4eee9764b7f 77-81
+  s_77ea87c1c4cd2a::t_84b9ca679b2b0c 1-76,82-87
+src/flight5-spec.js
+  s_6e1b52fb72cf69::t_2e9f08fed14d94 1-18
+docs/sources/assets.md
+  s_67d24623a7681c::t_d1b1d3225a3f29 30-31
+src/cockpit.js
+  s_32bc77d7abd77d::t_15d19c2bf38365 351-352,412,415,417-419,422
+  s_67b1cc1dc5e6d0::t_fe7a431c9f8edb 4-6,8,11,241-248,272-276,290,295-300,302-305,308-309,311-323,365-381,383-390,404-405,408-411,413-414,416,420-421,423-426
+  s_77ea87c1c4cd2a::t_086d948a62b5cd 7,106,277,301,306,382
+src/flight15-app.js
+  s_77ea87c1c4cd2a::t_45ace20b90e5fe 14,289-298,311,315,322,608-613
+  s_77ea87c1c4cd2a::t_148aba1dbaf8eb 1-13,15-288,299-310,312-314,316-321,323-607,614-676
+docs/sources/data/flight15-events.csv
+  s_77ea87c1c4cd2a::t_67bacf6fc91ff6 1-39
+docs/sources/data/flight15-raw.csv
+  s_77ea87c1c4cd2a::t_78e8e0c57ec05e 1-2863
+docs/sources/data/inputs.csv
+  s_77ea87c1c4cd2a::t_564f8c24a8f305 1-17
+docs/sources/files.csv
+  s_77ea87c1c4cd2a::t_250bff94e31173 1-52
+docs/sources/footage.md
+  s_77ea87c1c4cd2a::t_103cc4940217ca 1-42
+docs/sources/links.csv
+  s_77ea87c1c4cd2a::t_f25b6f6a05b98a 1-117
+index.html
+  s_77ea87c1c4cd2a::t_15501d3a9b683c 36-41,43,101,105-119,130,184,332
+src/app.js
+  s_77ea87c1c4cd2a::t_c278f0b93974ee 1,9-10,19,24,45,103,118-119,134-148,159-162,164-166,168-169,172-196,223,338-339,342-343,347,360-363,445-460,502-510,515-529,558,628,655-661,664,673-679,699,734-736,747,771-778,793,797,827-828
+src/boarding.js
+  s_77ea87c1c4cd2a::t_8ab1973e7118a0 1-105
+src/cabin-equipment.js
+  s_77ea87c1c4cd2a::t_066f69fb122754 1-120
+src/coastal-weather.js
+  s_77ea87c1c4cd2a::t_85668d316792ed 1-140
+src/crew-access.js
+  s_77ea87c1c4cd2a::t_2c1084c93ef0fe 1-206
+src/data/README.md
+  s_77ea87c1c4cd2a::t_32e8d00a72b14b 3-4
+src/data/coastal-atmosphere.md
+  s_77ea87c1c4cd2a::t_6acf157697d0b5 1-9
+src/data/flight15-ship42-track.json
+  s_77ea87c1c4cd2a::t_8ef07b473720bb 1-2634
+src/dawn-haze.js
+  s_77ea87c1c4cd2a::t_a353e4d44c47fa 8,13-22
+src/effects.js
+  s_77ea87c1c4cd2a::t_b1517ab1105ceb 53,107,144,154,167,199,207,277-278
+src/engine-inspection.js
+  s_77ea87c1c4cd2a::t_aa19db14d017bc 1-35
+src/engine-map.js
+  s_77ea87c1c4cd2a::t_496112558abd2b 1-53
+src/flight15-map.js
+  s_77ea87c1c4cd2a::t_1618a779f1ec4a 1-58
+src/flight15-tanks.js
+  s_77ea87c1c4cd2a::t_ec7bc05248e1be 1-247
+src/flight15-visual-state.js
+  s_77ea87c1c4cd2a::t_2ec36b5fd4d45e 1-147
+src/flightfx.js
+  s_77ea87c1c4cd2a::t_68e72d50ee5978 2,4-5,17-18,54,57,64,116-121,124-126,132,140-141,167-173,217-221,294-295,435-438
+src/iva-crew.js
+  s_77ea87c1c4cd2a::t_2cd151e5372934 1-574
+src/pad-two-layout.js
+  s_77ea87c1c4cd2a::t_16d2f5a3f77b5b 1-11
+src/pad-two.js
+  s_77ea87c1c4cd2a::t_f4a15a9d9108fa 1-296
+src/standard-atmosphere.js
+  s_77ea87c1c4cd2a::t_88a15b45f30ca4 1-17
+src/style.css
+  s_77ea87c1c4cd2a::t_05423e549fcade 261-268,547-548,550,594-620,1633-1636,1725-1790
+src/world.js
+  s_77ea87c1c4cd2a::t_87bab24b7bae41 1,12,75-76,81,91-93,102-106,140-141,146-147,149-153,157,180-181,245
+test/boarding.test.js
+  s_77ea87c1c4cd2a::t_378f867faa81cf 1-29
+test/flight15-tanks.test.js
+  s_77ea87c1c4cd2a::t_5a9e78b7e00488 1-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612112101.123",
+  "base_commit_sha": "c8a2e7864bf05b9dfb0cc937aa84103661edde7b",
+  "prompts": {},
+  "sessions": {
+    "s_0f698461f3a8ce": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2726c-173c-7260-a5c0-d8a11dd5f468",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "jaywangwangjie <jaywangwangjie@didiglobal.com>"
+    },
+    "s_32bc77d7abd77d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27265-0844-78c3-a3f0-803cff8b0c46",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "jaywangwangjie <jaywangwangjie@didiglobal.com>"
+    },
+    "s_38ce6b88a7fb5c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2727c-cce9-7731-8f56-710177078387",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "jaywangwangjie <jaywangwangjie@didiglobal.com>"
+    },
+    "s_434886d8e346e4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2727c-8fd6-7a03-92d8-cbba34df9e1d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "jaywangwangjie <jaywangwangjie@didiglobal.com>"
+    },
+    "s_67b1cc1dc5e6d0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27254-1fc4-7092-a06d-55c4a3bdd3e4",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "jaywangwangjie <jaywangwangjie@didiglobal.com>"
+    },
+    "s_67d24623a7681c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27276-bbf5-7cd2-9e4c-13f51d0a922e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "jaywangwangjie <jaywangwangjie@didiglobal.com>"
+    },
+    "s_6e1b52fb72cf69": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27254-4273-7883-9b53-73229ea1e0b7",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "jaywangwangjie <jaywangwangjie@didiglobal.com>"
+    },
+    "s_77ea87c1c4cd2a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a21b07-25e6-7502-85f6-d837c4d4542c",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "jaywangwangjie <jaywangwangjie@didiglobal.com>"
+    },
+    "s_7d150c2b0c7cec": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27276-aa9c-7390-ad22-fc693a00472f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "jaywangwangjie <jaywangwangjie@didiglobal.com>"
+    },
+    "s_b33d81b0358a46": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27264-ccd8-72c2-9ca8-c46c6f15faad",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "jaywangwangjie <jaywangwangjie@didiglobal.com>"
+    },
+    "s_e84d1fbc024bf7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2726b-f860-7601-91dc-5a0cb184ba9b",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "jaywangwangjie <jaywangwangjie@didiglobal.com>"
+    }
+  }
+}
